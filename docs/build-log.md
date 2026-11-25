@@ -7,3 +7,15 @@ Each time the Pi rails or our own code surprise us, log it here: the dead end, t
 - **Rules surprise:** Pi Next only accepts **Mainnet** apps. The SDK docs say A2U (app-to-user) payments are **Testnet-only**. A savings circle needs payouts, so this is the biggest risk. Layered plan: escrow via A2U → direct pay with on-chain verification → Soroban contract. See ARCHITECTURE.md §4.
 - **Scaffold surprise:** `create-next-app` makes an initial commit with the *global* git identity, which here is the work account. We deleted that history and re-initialised with the personal identity set locally.
 - **Open question for the M1 spike:** what unlocks A2U for a Mainnet app wallet? Answer goes here.
+
+## 2026-11-25: Sessions are header tokens, not cookies
+
+- **Dead end avoided:** a cookie session. The Pi desktop sandbox runs the app inside an iframe on `sandbox.minepi.com`, where browsers increasingly block third-party cookies, so sign-in would silently "work" and then every API call would return 401.
+- **Path chosen:** after `/v2/me` verifies the Pi token, the server returns an iron-session sealed token (12h TTL). The client keeps it in memory and sends `Authorization: Bearer`. Pi apps re-authenticate on every load anyway.
+- **Guard:** `requireUser()` also re-checks that the sealed `piUid` matches the DB row.
+
+## 2026-11-25: Never trust createPayment arguments
+
+- The client builds the `createPayment` call, so it controls the amount and metadata. Before approving, the server re-fetches `GET /v2/payments/:id` and checks the user, network, amount (in integer units) and metadata against the server-side intent.
+- We count a payment as done only when `developer_completed && transaction_verified && transaction != null`.
+- **Guard:** `src/lib/pi/verify.test.ts`, 9 cases, including a tampered amount, someone else's payment, and a Mainnet payment hitting a Testnet app.

@@ -1,26 +1,78 @@
 @import "tailwindcss";
 
+/*
+ * Kolo design tokens. See AGENTS.md → Design rules.
+ * Warm neutrals + one accent (Kolo green). Status colours only for status.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --surface-2: #f0eee8;
+  --ink: #17160f;
+  --ink-2: #57544a;
+  --ink-3: #8a8679;
+  --line: #e3e0d6;
+  --accent: #1f6b4a;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3efe8;
+  --warn: #a35f00;
+  --warn-soft: #f7ecd9;
+  --danger: #b4321f;
+  --danger-soft: #f6e3df;
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: #0e0f0c;
+    --surface: #161713;
+    --surface-2: #1d1e19;
+    --ink: #ecebe4;
+    --ink-2: #a9a79c;
+    --ink-3: #75736a;
+    --line: #2a2b25;
+    --accent: #4fb386;
+    --accent-ink: #0c1a13;
+    --accent-soft: #15291f;
+    --warn: #e0a548;
+    --warn-soft: #2b2112;
+    --danger: #e77b68;
+    --danger-soft: #2e1814;
+    color-scheme: dark;
   }
 }
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-schibsted);
+  --font-mono: var(--font-geist-mono);
+
+  --radius-control: 6px;
+  --radius-card: 10px;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
