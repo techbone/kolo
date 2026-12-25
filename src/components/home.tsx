@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { CircleSummary } from "@/lib/circles/service";
 import { unitsToPi } from "@/lib/ledger/amount";
 import { shortHash } from "@/lib/pi/explorer";
-import { useSession } from "./session";
+import { REMINDERS, useSession } from "./session";
 import { Button, Loading, Notice, primaryButton, secondaryButton, SignIn } from "./ui";
 import { WalletSetup } from "./wallet-setup";
 
@@ -119,7 +119,32 @@ function MyCircles({ username, wallet }: { username: string; wallet: string | nu
         </ul>
       )}
       <Link href="/new" className={primaryButton}>Start a circle</Link>
+      <Reminders />
       <JoinByCode />
+    </div>
+  );
+}
+
+function Reminders() {
+  const { session, signIn, stopReminders, state, error } = useSession();
+  const [failed, setFailed] = useState(false);
+  if (!session || session.reminders === null) return null;
+  const on = session.reminders;
+  return (
+    <div className="border-t border-line pt-3">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm">
+          Payment reminders <span className="text-ink-3">{on ? "on" : "off"}</span>
+        </p>
+        <button
+          type="button" disabled={state === "connecting"}
+          onClick={() => (setFailed(false), on ? stopReminders().catch(() => setFailed(true)) : signIn([REMINDERS]))}
+          className="h-11 px-2 text-sm font-medium text-accent disabled:opacity-50"
+        >
+          {on ? "Turn off" : "Turn on"}
+        </button>
+      </div>
+      {(failed || error) && <Notice>{error ?? "Couldn't turn reminders off. Try again."}</Notice>}
     </div>
   );
 }

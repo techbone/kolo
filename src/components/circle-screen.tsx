@@ -85,7 +85,6 @@ export function CircleDetail({ circle, onVerify, children }: { circle: CircleVie
           <span className="font-mono tabular-nums">{pot} Pi</span> on your turn
         </p>
       </div>
-      {children}
       {circle.status === "completed" && (
         <p className="rounded-[var(--radius-card)] bg-accent-soft px-4 py-3 text-sm text-accent">Finished. Everyone paid and everyone collected.</p>
       )}
@@ -93,6 +92,7 @@ export function CircleDetail({ circle, onVerify, children }: { circle: CircleVie
         <p className="rounded-[var(--radius-card)] border border-line bg-surface px-4 py-3 text-sm text-ink-2">Every round is over, but some payments are still missing.</p>
       )}
       {dues.map((r) => <PayCard key={r.number} circle={circle} round={r} onVerify={onVerify} />)}
+      {children}
       {circle.status === "active" && !circle.ended && circle.isMember && dues.length === 0 && <NothingDue circle={circle} />}
 
       <Members circle={circle} />

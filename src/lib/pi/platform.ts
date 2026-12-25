@@ -71,3 +71,18 @@ export function getIncompleteServerPayments() {
     auth: serverKey(),
   });
 }
+
+export type PiNotification = { title: string; body: string; user_uid: string; subroute: string };
+
+/**
+ * Send in-app notifications (at most 256 per request, Pi's limit). Returns the uids Pi delivered to:
+ * people who haven't allowed notifications are left out of the response rather than reported as errors.
+ */
+export async function notify(notifications: PiNotification[]): Promise<string[]> {
+  const res = await call<{ delivered_notifications?: { user_uid: string }[] }>("/in_app_notifications/notify", {
+    method: "POST",
+    auth: serverKey(),
+    body: JSON.stringify({ notifications }),
+  });
+  return (res.delivered_notifications ?? []).map((n) => n.user_uid);
+}

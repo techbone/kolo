@@ -141,7 +141,7 @@ export async function verifyContribution(user: User, code: string, round: number
   return Boolean(await db().query.contributions.findFirst({ where: mine }));
 }
 
-type Member = Awaited<ReturnType<typeof loadMembers>>[number];
+export type Member = Awaited<ReturnType<typeof loadMembers>>[number];
 
 /** Read the recipient's transfers once and record every unpaid member's payment found among them. */
 async function settleRound(circle: Circle, members: Member[], round: number) {
@@ -182,8 +182,11 @@ export async function syncCircle(user: User, code: string, now = new Date()) {
   const circle = await findCircle(code);
   const members = await loadMembers(circle.id);
   if (!members.some((m) => m.userId === user.id)) throw new UserError("You're not in this circle", 403);
-  if (circle.status !== "active" || !circle.startsAt) return;
+  await settleOpenRounds(circle, members, now);
+}
 
+export async function settleOpenRounds(circle: Circle, members: Member[], now: Date) {
+  if (circle.status !== "active" || !circle.startsAt) return;
   const paid = await db().select({ round: contributions.round }).from(contributions).where(eq(contributions.circleId, circle.id));
   const open: number[] = [];
   for (let round = currentRound(new Date(circle.startsAt), circle.cadence, circle.size, now); round >= 1; round--) {
@@ -192,7 +195,7 @@ export async function syncCircle(user: User, code: string, now = new Date()) {
   await Promise.all(open.slice(0, SYNC_ROUNDS).map((round) => settleRound(circle, members, round)));
 }
 
-function loadMembers(circleId: string) {
+export function loadMembers(circleId: string) {
   return db()
     .select({
       userId: memberships.userId, slot: memberships.slot, joinedAt: memberships.joinedAt,

@@ -6,8 +6,9 @@ import { linkWallet } from "@/lib/auth/wallet";
 import { UserError } from "@/lib/errors";
 import { handler, json } from "@/lib/http";
 import { getMe } from "@/lib/pi/platform";
+import { remindersAvailable } from "@/lib/reminders/service";
 
-const body = z.object({ accessToken: z.string().min(1), walletAddress: z.string().optional() });
+const body = z.object({ accessToken: z.string().min(1), walletAddress: z.string().optional(), reminders: z.literal(true).optional() });
 const { users } = schema;
 
 /** Exchange a Pi access token for a Kolo session. Identity comes from Pi's /v2/me, never from the client. */
@@ -19,7 +20,7 @@ export const POST = handler(async (request) => {
   let [user] = await db()
     .insert(users)
     .values({ id: randomUUID(), piUid: me.uid, username })
-    .onConflictDoUpdate({ target: users.piUid, set: { username } })
+    .onConflictDoUpdate({ target: users.piUid, set: { username, ...(input.reminders && { reminders: true }) } })
     .returning();
 
   // Pi's docs don't list the address on /me, so it may come from the SDK in the browser.
@@ -33,5 +34,5 @@ export const POST = handler(async (request) => {
   }
 
   const token = await issueSessionToken({ userId: user.id, piUid: user.piUid });
-  return json({ token, user: { username: user.username, wallet: user.walletAddress } });
+  return json({ token, user: { username: user.username, wallet: user.walletAddress, reminders: remindersAvailable() ? user.reminders : null } });
 });

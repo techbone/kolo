@@ -3,7 +3,11 @@
 import { createContext, use, useCallback, useMemo, useState, type ReactNode } from "react";
 import { authenticate, NotInPiBrowser } from "@/lib/pi/client";
 
-type Session = { token: string; username: string; wallet: string | null };
+type Session = {
+  token: string; username: string; wallet: string | null;
+  /** null when this deployment can't send reminders. */
+  reminders: boolean | null;
+};
 type SessionContext = {
   session: Session | null;
   state: "idle" | "connecting";
@@ -12,9 +16,13 @@ type SessionContext = {
   /** Extra Pi permissions are only requested by the feature that needs them. */
   signIn: (extraScopes?: string[]) => Promise<void>;
   saveWallet: (address: string) => Promise<void>;
+  stopReminders: () => Promise<void>;
   /** GET when body is omitted, POST otherwise. Throws an Error whose message can be shown. */
   api: <T>(path: string, body?: unknown) => Promise<T>;
 };
+
+/** Pi permission for in-app notifications. */
+export const REMINDERS = "in_app_notifications";
 
 const Context = createContext<SessionContext | null>(null);
 
@@ -48,6 +56,7 @@ export function SessionProvider({ sandbox, children }: { sandbox: boolean; child
       const result = await request<{ token: string; user: Omit<Session, "token"> }>("/api/auth/pi", null, {
         accessToken,
         walletAddress: user.wallet_address,
+        ...(extraScopes.includes(REMINDERS) && { reminders: true }),
       });
       // Pi refuses new payments while one is incomplete, so clear those first.
       for (const p of incomplete) {
@@ -85,9 +94,14 @@ export function SessionProvider({ sandbox, children }: { sandbox: boolean; child
     [api],
   );
 
+  const stopReminders = useCallback(async () => {
+    await api("/api/me", { reminders: false });
+    setSession((s) => s && { ...s, reminders: false });
+  }, [api]);
+
   const value = useMemo(
-    () => ({ session, state, error, sandbox, signIn, saveWallet, api }),
-    [session, state, error, sandbox, signIn, saveWallet, api],
+    () => ({ session, state, error, sandbox, signIn, saveWallet, stopReminders, api }),
+    [session, state, error, sandbox, signIn, saveWallet, stopReminders, api],
   );
   return <Context value={value}>{children}</Context>;
 }

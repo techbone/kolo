@@ -9,6 +9,8 @@ export const users = sqliteTable("users", {
   username: text("username").notNull(),
   /** Supplied by the Pi SDK with consent. Unique, and locked once the user is in a running circle. */
   walletAddress: text("wallet_address").unique(),
+  /** Opted in to payment reminders through Pi's in-app notifications. */
+  reminders: integer("reminders", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").notNull().default(now),
 });
 
@@ -98,6 +100,18 @@ export const contributions = sqliteTable(
     paidAt: text("paid_at").notNull(),
   },
   (t) => [uniqueIndex("contributions_circle_round_payer").on(t.circleId, t.round, t.payerId)],
+);
+
+/** One reminder per person per UTC day, however many times the daily job runs. */
+export const reminderLog = sqliteTable(
+  "reminder_log",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    day: text("day").notNull(),
+  },
+  (t) => [uniqueIndex("reminder_log_user_day").on(t.userId, t.day)],
 );
 
 export type Circle = typeof circles.$inferSelect;
