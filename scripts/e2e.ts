@@ -100,7 +100,16 @@ async function main() {
   check("you can't pay yourself on your own round", (await call("collector", `${path}/verify`, { round: 1 })).status === 409);
   check("a round that hasn't opened can't be paid", (await call("payer", `${path}/verify`, { round: 4 })).status === 409);
   const after = (await call("payer", path)).data.circle;
+  const record = (c: typeof after, who: string) => c.members.find((m: { username: string }) => m.username === who).record;
   check("the payment shows on the payer's record", after.members.find((m: { username: string }) => m.username === "payer").record.onTime === 1);
+
+  // Forget the payment, then let a different member open the circle.
+  await db.execute("delete from contributions");
+  const synced = await call("organiser", `${path}/sync`, {});
+  const found = synced.data.circle?.rounds[0].payments.find((p: { username: string }) => p.username === "payer");
+  check("finds a payment the payer never reported", found?.txid === transfer.transaction_hash);
+  check("credits it to the payer and nobody else", record(synced.data.circle, "payer").onTime === 1 && synced.data.circle.rounds[0].payments.filter((p: { txid: string | null }) => p.txid).length === 1);
+  check("outsiders can't trigger a check", (await call("outsider", `${path}/sync`, {})).status === 403);
 }
 
 async function run() {

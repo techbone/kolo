@@ -26,6 +26,20 @@ export function CircleScreen({ code }: { code: string }) {
     if (session) load();
   }, [session, load]);
 
+  // Look for payments on opening the circle and on coming back from Pi Wallet.
+  // Failures stay quiet here: the button on the pay card reports them.
+  const watching = circle?.status === "active" && circle.isMember;
+  useEffect(() => {
+    if (!watching) return;
+    const sync = () => {
+      if (document.visibilityState !== "visible") return;
+      api<{ circle: CircleView }>(`${path}/sync`, {}).then((r) => setCircle(r.circle), () => undefined);
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [watching, api, path]);
+
   if (!session) {
     return (
       <div className="space-y-6 pt-6">
@@ -179,7 +193,8 @@ function PayCard({ circle, round, path, onChange }: { circle: CircleView; round:
           <p className="mt-1 text-ink-2">Use the wallet you signed in with, on {circle.network === "mainnet" ? "Mainnet" : "Testnet"}.</p>
         </li>
         <li className="space-y-3">
-          <p className="font-medium">3. Come back and check it</p>
+          <p className="font-medium">3. Come back here</p>
+          <p className="text-ink-2">Kolo looks for your payment when you return. You can also check yourself.</p>
           <Button onClick={verify} busy={busy}>{busy ? "Checking the Pi blockchain" : "I've paid, check now"}</Button>
           {notFound && (
             <Notice tone="warn">

@@ -77,7 +77,7 @@ export async function startCircle(user: User, code: string) {
   });
 }
 
-/** Look for the member's transfer on the Pi blockchain and record it. Returns true once verified. */
+/** The payer's own check of one round. Returns true once their transfer is recorded. */
 export async function verifyContribution(user: User, code: string, round: number): Promise<boolean> {
   const circle = await findCircle(code);
   if (circle.status !== "active" || !circle.startsAt) throw new UserError("This circle hasn't started");
@@ -96,26 +96,61 @@ export async function verifyContribution(user: User, code: string, round: number
   const mine = and(eq(contributions.circleId, circle.id), eq(contributions.round, round), eq(contributions.payerId, user.id));
   if (await db().query.contributions.findFirst({ where: mine })) return true;
 
-  const payments = await fetchPayments(circle.network, me.wallet, opensAt);
-  const counted = await db()
-    .select({ op: contributions.chainOpId })
+  await settleRound(circle, members, round);
+  // Always re-read: a simultaneous check may have recorded this transfer first, and
+  // telling the payer "not found" then could make them pay twice.
+  return Boolean(await db().query.contributions.findFirst({ where: mine }));
+}
+
+type Member = Awaited<ReturnType<typeof loadMembers>>[number];
+
+/** Read the recipient's transfers once and record every unpaid member's payment found among them. */
+async function settleRound(circle: Circle, members: Member[], round: number) {
+  const recipient = members.find((m) => m.slot === round);
+  if (!recipient?.wallet || !circle.startsAt) return;
+  const { opensAt } = roundWindow(new Date(circle.startsAt), circle.cadence, round);
+  const payments = await fetchPayments(circle.network, recipient.wallet, opensAt);
+
+  const received = await db()
+    .select({ op: contributions.chainOpId, circleId: contributions.circleId, round: contributions.round, payerId: contributions.payerId })
     .from(contributions)
-    .where(eq(contributions.payerId, user.id));
-  const transfer = findTransfer(
-    payments,
-    { from: me.wallet, to: recipient.wallet, amountUnits: circle.amountUnits, notBefore: opensAt },
-    new Set(counted.map((c) => c.op)),
-  );
-  if (transfer) {
+    .where(eq(contributions.recipientId, recipient.userId));
+  const counted = new Set(received.map((c) => c.op));
+  const settled = new Set(received.filter((c) => c.circleId === circle.id && c.round === round).map((c) => c.payerId));
+
+  for (const payer of members) {
+    if (!payer.wallet || payer.userId === recipient.userId || settled.has(payer.userId)) continue;
+    const transfer = findTransfer(
+      payments,
+      { from: payer.wallet, to: recipient.wallet, amountUnits: circle.amountUnits, notBefore: opensAt },
+      counted,
+    );
+    if (!transfer) continue;
+    // Unique indexes make a simultaneous check harmless.
     await db().insert(contributions).values({
-      id: randomUUID(), circleId: circle.id, round, payerId: user.id, recipientId: recipient.userId,
+      id: randomUUID(), circleId: circle.id, round, payerId: payer.userId, recipientId: recipient.userId,
       amountUnits: circle.amountUnits, chainOpId: transfer.id, txid: transfer.transaction_hash,
       paidAt: new Date(transfer.created_at).toISOString(),
     }).onConflictDoNothing();
   }
-  // Always re-read: a simultaneous check may have recorded this transfer first, and
-  // telling the payer "not found" then could make them pay twice.
-  return Boolean(await db().query.contributions.findFirst({ where: mine }));
+}
+
+/** Rounds checked per sync, newest first. Payers can still check an older round themselves. */
+const SYNC_ROUNDS = 5;
+
+/** Look for every member's outstanding payments, so nobody is marked late for forgetting to tap a button. */
+export async function syncCircle(user: User, code: string, now = new Date()) {
+  const circle = await findCircle(code);
+  const members = await loadMembers(circle.id);
+  if (!members.some((m) => m.userId === user.id)) throw new UserError("You're not in this circle", 403);
+  if (circle.status !== "active" || !circle.startsAt) return;
+
+  const paid = await db().select({ round: contributions.round }).from(contributions).where(eq(contributions.circleId, circle.id));
+  const open: number[] = [];
+  for (let round = currentRound(new Date(circle.startsAt), circle.cadence, circle.size, now); round >= 1; round--) {
+    if (paid.filter((p) => p.round === round).length < circle.size - 1) open.push(round);
+  }
+  await Promise.all(open.slice(0, SYNC_ROUNDS).map((round) => settleRound(circle, members, round)));
 }
 
 function loadMembers(circleId: string) {
