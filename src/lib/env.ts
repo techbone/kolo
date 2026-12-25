@@ -5,7 +5,6 @@ const schema = z.object({
   /** Only needed for Pi SDK payments (/check). Sign-in and circles work without it. */
   PI_API_KEY: z.string().optional(),
   PI_NETWORK: z.enum(["testnet", "mainnet"]).default("testnet"),
-  PI_WALLET_SEED: z.string().optional(),
   PI_VALIDATION_KEY: z.string().optional(),
   SESSION_PASSWORD: z.string().min(32, "SESSION_PASSWORD must be at least 32 characters"),
   DATABASE_URL: z.string().default("file:local.db"),
