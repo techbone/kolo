@@ -30,6 +30,8 @@ export type PaymentDTO = {
 export type UserDTO = {
   uid: string;
   username?: string;
+  /** Not in the public docs; used in preference to the client value if Pi returns it. */
+  wallet_address?: string;
   credentials?: {
     scopes: string[];
     valid_until: { timestamp: number; iso8601: string };

@@ -27,7 +27,11 @@ async function call<T>(path: string, init: RequestInit & { auth: string }): Prom
   return (text ? JSON.parse(text) : null) as T;
 }
 
-const serverKey = () => `Key ${env().PI_API_KEY}`;
+const serverKey = () => {
+  const key = env().PI_API_KEY;
+  if (!key) throw new Error("PI_API_KEY is not set (Developer Portal → your app → API Key)");
+  return `Key ${key}`;
+};
 
 /** Verify a user's access token. This, not the client, is the source of truth for identity. */
 export function getMe(accessToken: string) {

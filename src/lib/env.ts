@@ -2,7 +2,8 @@ import "server-only";
 import { z } from "zod";
 
 const schema = z.object({
-  PI_API_KEY: z.string().min(1, "PI_API_KEY is missing (Developer Portal → your app → API Key)"),
+  /** Only needed for Pi SDK payments (/check). Sign-in and circles work without it. */
+  PI_API_KEY: z.string().optional(),
   PI_NETWORK: z.enum(["testnet", "mainnet"]).default("testnet"),
   PI_WALLET_SEED: z.string().optional(),
   PI_VALIDATION_KEY: z.string().optional(),

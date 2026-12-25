@@ -1,0 +1,234 @@
+import "server-only";
+import { randomBytes, randomUUID } from "node:crypto";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import type { Circle, User } from "@/db/schema";
+import { env } from "@/lib/env";
+import { UserError } from "@/lib/errors";
+import {
+  assignSlots, currentRound, MIN_SIZE, paymentStatus, roundWindow, tally,
+  type Cadence, type PaymentStatus, type Reliability,
+} from "@/lib/ledger/circle";
+import { fetchPayments, findTransfer } from "@/lib/pi/chain";
+
+const { circles, contributions, memberships, users } = schema;
+
+function requireWallet(user: User) {
+  if (!user.walletAddress) {
+    throw new UserError("Kolo needs your Pi wallet address so members can pay you. Sign in again and allow it.", 422);
+  }
+}
+
+async function findCircle(code: string): Promise<Circle> {
+  const circle = await db().query.circles.findFirst({ where: eq(circles.inviteCode, code.toUpperCase()) });
+  if (!circle || circle.network !== env().PI_NETWORK) throw new UserError("No circle with that code", 404);
+  return circle;
+}
+
+export async function createCircle(
+  user: User,
+  input: { name: string; amountUnits: number; cadence: Cadence; size: number },
+): Promise<string> {
+  requireWallet(user);
+  const id = randomUUID();
+  const inviteCode = randomBytes(5).toString("hex").toUpperCase();
+  await db().batch([
+    db().insert(circles).values({ id, inviteCode, organiserId: user.id, network: env().PI_NETWORK, ...input }),
+    db().insert(memberships).values({ id: randomUUID(), circleId: id, userId: user.id }),
+  ]);
+  return inviteCode;
+}
+
+export async function joinCircle(user: User, code: string) {
+  requireWallet(user);
+  const circle = await findCircle(code);
+  // Capacity and status are checked inside the insert, so two people can't take the last place.
+  const result = await db().run(sql`
+    INSERT INTO memberships (id, circle_id, user_id)
+    SELECT ${randomUUID()}, c.id, ${user.id} FROM circles c
+    WHERE c.id = ${circle.id} AND c.status = 'forming'
+      AND (SELECT count(*) FROM memberships m WHERE m.circle_id = c.id) < c.size
+    ON CONFLICT (circle_id, user_id) DO NOTHING`);
+  if (result.rowsAffected === 0) {
+    const already = await db().query.memberships.findFirst({
+      where: and(eq(memberships.circleId, circle.id), eq(memberships.userId, user.id)),
+    });
+    if (!already) throw new UserError("This circle is full or has already started");
+  }
+}
+
+export async function startCircle(user: User, code: string) {
+  const circle = await findCircle(code);
+  if (circle.organiserId !== user.id) throw new UserError("Only the organiser can start the circle", 403);
+  await db().transaction(async (tx) => {
+    const members = await tx.select().from(memberships).where(eq(memberships.circleId, circle.id));
+    if (members.length < MIN_SIZE) throw new UserError(`A circle needs at least ${MIN_SIZE} members`);
+    const records = await recordsFor(members.map((m) => m.userId), new Date());
+    const started = await tx
+      .update(circles)
+      .set({ status: "active", size: members.length, startsAt: new Date().toISOString() })
+      .where(and(eq(circles.id, circle.id), eq(circles.status, "forming")))
+      .returning({ id: circles.id });
+    if (started.length === 0) throw new UserError("This circle has already started");
+    const ordered = assignSlots(members.map((m) => ({ ...m, record: records.get(m.userId)! })), circle.organiserId);
+    for (const [i, m] of ordered.entries()) {
+      await tx.update(memberships).set({ slot: i + 1 }).where(eq(memberships.id, m.id));
+    }
+  });
+}
+
+/** Look for the member's transfer on the Pi blockchain and record it. Returns true once verified. */
+export async function verifyContribution(user: User, code: string, round: number): Promise<boolean> {
+  const circle = await findCircle(code);
+  if (circle.status !== "active" || !circle.startsAt) throw new UserError("This circle hasn't started");
+  if (round < 1 || round > circle.size) throw new UserError("No such round", 422);
+
+  const members = await loadMembers(circle.id);
+  const me = members.find((m) => m.userId === user.id);
+  const recipient = members.find((m) => m.slot === round);
+  if (!me) throw new UserError("You're not in this circle", 403);
+  if (!recipient || recipient.userId === user.id) throw new UserError("This is your round to collect");
+  if (!me.wallet || !recipient.wallet) throw new UserError("A wallet address is missing", 422);
+
+  const { opensAt } = roundWindow(new Date(circle.startsAt), circle.cadence, round);
+  if (new Date() < opensAt) throw new UserError("This round hasn't opened yet");
+
+  const mine = and(eq(contributions.circleId, circle.id), eq(contributions.round, round), eq(contributions.payerId, user.id));
+  if (await db().query.contributions.findFirst({ where: mine })) return true;
+
+  const payments = await fetchPayments(circle.network, me.wallet, opensAt);
+  const counted = await db()
+    .select({ op: contributions.chainOpId })
+    .from(contributions)
+    .where(eq(contributions.payerId, user.id));
+  const transfer = findTransfer(
+    payments,
+    { from: me.wallet, to: recipient.wallet, amountUnits: circle.amountUnits, notBefore: opensAt },
+    new Set(counted.map((c) => c.op)),
+  );
+  if (!transfer) return false;
+
+  // Unique indexes make a concurrent duplicate a no-op; the re-read decides.
+  await db().insert(contributions).values({
+    id: randomUUID(), circleId: circle.id, round, payerId: user.id, recipientId: recipient.userId,
+    amountUnits: circle.amountUnits, chainOpId: transfer.id, txid: transfer.transaction_hash,
+    paidAt: new Date(transfer.created_at).toISOString(),
+  }).onConflictDoNothing();
+  return Boolean(await db().query.contributions.findFirst({ where: mine }));
+}
+
+function loadMembers(circleId: string) {
+  return db()
+    .select({
+      userId: memberships.userId, slot: memberships.slot, joinedAt: memberships.joinedAt,
+      username: users.username, wallet: users.walletAddress,
+    })
+    .from(memberships)
+    .innerJoin(users, eq(users.id, memberships.userId))
+    .where(eq(memberships.circleId, circleId));
+}
+
+/** Each user's payment record across every circle they've been in. Derived, never stored. */
+export async function recordsFor(userIds: string[], now: Date): Promise<Map<string, Reliability>> {
+  const result = new Map<string, Reliability>(userIds.map((id) => [id, { onTime: 0, late: 0, missed: 0 }]));
+  if (userIds.length === 0) return result;
+  const seats = await db()
+    .select({ userId: memberships.userId, slot: memberships.slot, circle: circles })
+    .from(memberships)
+    .innerJoin(circles, eq(circles.id, memberships.circleId))
+    .where(and(inArray(memberships.userId, userIds), eq(circles.status, "active"), eq(circles.network, env().PI_NETWORK)));
+  const paid = await db().select().from(contributions).where(inArray(contributions.payerId, userIds));
+  const paidAt = new Map(paid.map((p) => [`${p.circleId}:${p.round}:${p.payerId}`, new Date(p.paidAt)]));
+
+  for (const id of userIds) {
+    const statuses: PaymentStatus[] = [];
+    for (const { slot, circle } of seats.filter((s) => s.userId === id)) {
+      for (let round = 1; round <= circle.size; round++) {
+        if (round === slot) continue;
+        const window = roundWindow(new Date(circle.startsAt!), circle.cadence, round);
+        statuses.push(paymentStatus(window, paidAt.get(`${circle.id}:${round}:${id}`) ?? null, now));
+      }
+    }
+    result.set(id, tally(statuses));
+  }
+  return result;
+}
+
+export async function getCircle(user: User, code: string, now = new Date()) {
+  const circle = await findCircle(code);
+  const members = await loadMembers(circle.id);
+  const isMember = members.some((m) => m.userId === user.id);
+  const records = await recordsFor(members.map((m) => m.userId), now);
+  const paid = await db().select().from(contributions).where(eq(contributions.circleId, circle.id));
+  const startsAt = circle.startsAt ? new Date(circle.startsAt) : null;
+
+  const rounds = startsAt
+    ? Array.from({ length: circle.size }, (_, i) => {
+        const number = i + 1;
+        const window = roundWindow(startsAt, circle.cadence, number);
+        const recipient = members.find((m) => m.slot === number)!;
+        return {
+          number,
+          opensAt: window.opensAt.toISOString(),
+          dueAt: window.dueAt.toISOString(),
+          recipient: recipient.username,
+          mine: recipient.userId === user.id,
+          // Wallet addresses are only ever shown to members of the same circle.
+          recipientWallet: isMember ? recipient.wallet : null,
+          payments: members
+            .filter((m) => m.slot !== number)
+            .sort((a, b) => a.slot! - b.slot!)
+            .map((m) => {
+              const c = paid.find((p) => p.round === number && p.payerId === m.userId);
+              return {
+                username: m.username,
+                me: m.userId === user.id,
+                status: paymentStatus(window, c ? new Date(c.paidAt) : null, now),
+                txid: isMember ? (c?.txid ?? null) : null,
+              };
+            }),
+        };
+      })
+    : [];
+
+  return {
+    code: circle.inviteCode,
+    name: circle.name,
+    amountUnits: circle.amountUnits,
+    cadence: circle.cadence,
+    size: circle.size,
+    network: circle.network,
+    status: circle.status === "active" && paid.length === circle.size * (circle.size - 1) ? ("completed" as const) : circle.status,
+    currentRound: startsAt ? currentRound(startsAt, circle.cadence, circle.size, now) : null,
+    isMember,
+    isOrganiser: circle.organiserId === user.id,
+    members: members
+      .sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0) || a.joinedAt.localeCompare(b.joinedAt))
+      .map((m) => ({
+        username: m.username, slot: m.slot, me: m.userId === user.id,
+        organiser: m.userId === circle.organiserId, record: records.get(m.userId)!,
+      })),
+    rounds,
+  };
+}
+export type CircleView = Awaited<ReturnType<typeof getCircle>>;
+
+export async function listCircles(user: User) {
+  const codes = await db()
+    .select({ code: circles.inviteCode })
+    .from(memberships)
+    .innerJoin(circles, eq(circles.id, memberships.circleId))
+    .where(and(eq(memberships.userId, user.id), eq(circles.network, env().PI_NETWORK)));
+  return Promise.all(
+    codes.map(async ({ code }) => {
+      const c = await getCircle(user, code);
+      const owed = c.rounds.flatMap((r) => r.payments.filter((p) => p.me && (p.status === "due" || p.status === "overdue")));
+      return {
+        code: c.code, name: c.name, amountUnits: c.amountUnits, cadence: c.cadence, size: c.size, status: c.status,
+        memberCount: c.members.length, currentRound: c.currentRound,
+        owed: owed.length, overdue: owed.some((p) => p.status === "overdue"),
+      };
+    }),
+  );
+}
+export type CircleSummary = Awaited<ReturnType<typeof listCircles>>[number];
