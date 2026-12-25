@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { CircleSummary } from "@/lib/circles/service";
 import { unitsToPi } from "@/lib/ledger/amount";
 import { useSession } from "./session";
-import { Button, Loading, Notice, primaryButton, SignIn } from "./ui";
+import { Button, Loading, Notice, primaryButton, secondaryButton, SignIn } from "./ui";
 
 export function Home() {
   const { session } = useSession();
@@ -28,6 +28,7 @@ function Welcome() {
       <div className="mt-6">
         <SignIn />
       </div>
+      <Link href="/example" className={`${secondaryButton} mt-4`}>Try an example circle</Link>
       <p className="mt-8 border-t border-line pt-4 text-sm leading-relaxed text-ink-2">
         You may know it as ajo, esusu, adashe, susu, chama, paluwagan, hụi, arisan or tanda.
       </p>

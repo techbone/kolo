@@ -1,8 +1,8 @@
 "use client";
 
 import { Check, Copy, ExternalLink } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import type { CircleView } from "@/lib/circles/service";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { CircleView } from "@/lib/circles/view";
 import { unitsToPi } from "@/lib/ledger/amount";
 import type { PaymentStatus, Reliability } from "@/lib/ledger/circle";
 import { share } from "@/lib/pi/client";
@@ -54,6 +54,21 @@ export function CircleScreen({ code }: { code: string }) {
     return <div className="space-y-3 pt-6"><Notice>{error}</Notice><Button secondary onClick={load}>Try again</Button></div>;
   }
 
+  const verify = async (round: number) => {
+    const result = await api<{ verified: boolean; circle: CircleView }>(`${path}/verify`, { round });
+    if (result.verified) setCircle(result.circle);
+    return result.verified;
+  };
+  return (
+    <CircleDetail circle={circle} onVerify={verify}>
+      {error && <Notice>{error}</Notice>}
+      {circle.status === "forming" && <Forming circle={circle} path={path} onChange={setCircle} />}
+    </CircleDetail>
+  );
+}
+
+/** `onVerify` resolves to whether the payment was found. */
+export function CircleDetail({ circle, onVerify, children }: { circle: CircleView; onVerify: (round: number) => Promise<boolean>; children?: ReactNode }) {
   const pot = unitsToPi(circle.amountUnits * ((circle.status === "forming" ? circle.size : circle.members.length) - 1));
   const dues = circle.rounds.filter((r) => r.payments.some((p) => p.me && (p.status === "due" || p.status === "overdue")));
 
@@ -66,13 +81,11 @@ export function CircleScreen({ code }: { code: string }) {
           <span className="font-mono tabular-nums">{pot} Pi</span> on your turn
         </p>
       </div>
-      {error && <Notice>{error}</Notice>}
-
-      {circle.status === "forming" && <Forming circle={circle} path={path} onChange={setCircle} />}
+      {children}
       {circle.status === "completed" && (
         <p className="rounded-[var(--radius-card)] bg-accent-soft px-4 py-3 text-sm text-accent">Finished. Everyone paid and everyone collected.</p>
       )}
-      {dues.map((r) => <PayCard key={r.number} circle={circle} round={r} path={path} onChange={setCircle} />)}
+      {dues.map((r) => <PayCard key={r.number} circle={circle} round={r} onVerify={onVerify} />)}
       {circle.status === "active" && circle.isMember && dues.length === 0 && <NothingDue circle={circle} />}
 
       <Members circle={circle} />
@@ -147,8 +160,7 @@ function Forming({ circle, path, onChange }: { circle: CircleView; path: string;
   );
 }
 
-function PayCard({ circle, round, path, onChange }: { circle: CircleView; round: Round; path: string; onChange: (c: CircleView) => void }) {
-  const { api } = useSession();
+function PayCard({ circle, round, onVerify }: { circle: CircleView; round: Round; onVerify: (round: number) => Promise<boolean> }) {
   const [busy, setBusy] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,9 +172,7 @@ function PayCard({ circle, round, path, onChange }: { circle: CircleView; round:
     setNotFound(false);
     setError(null);
     try {
-      const result = await api<{ verified: boolean; circle: CircleView }>(`${path}/verify`, { round: round.number });
-      if (result.verified) onChange(result.circle);
-      else setNotFound(true);
+      if (!(await onVerify(round.number))) setNotFound(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't check the blockchain");
     } finally {
@@ -183,18 +193,24 @@ function PayCard({ circle, round, path, onChange }: { circle: CircleView; round:
       <ol className="space-y-4 p-4 text-sm">
         <li>
           <p className="font-medium">1. Copy their wallet address</p>
-          <div className="mt-2 flex items-center rounded-[var(--radius-control)] bg-surface-2 pl-3">
-            <span className="min-w-0 flex-1 break-all py-2 font-mono text-xs leading-relaxed select-all">{round.recipientWallet}</span>
-            <CopyButton value={round.recipientWallet ?? ""} label="Copy wallet address" />
-          </div>
+          {round.recipientWallet ? (
+            <div className="mt-2 flex items-center rounded-[var(--radius-control)] bg-surface-2 pl-3">
+              <span className="min-w-0 flex-1 break-all py-2 font-mono text-xs leading-relaxed select-all">{round.recipientWallet}</span>
+              <CopyButton value={round.recipientWallet} label="Copy wallet address" />
+            </div>
+          ) : (
+            <p className="mt-1 text-ink-2">In a real circle, @{round.recipient}&apos;s address is here.</p>
+          )}
         </li>
         <li>
           <p className="font-medium">2. Send exactly <span className="font-mono tabular-nums">{amount} Pi</span> in Pi Wallet</p>
-          <p className="mt-1 text-ink-2">Use the wallet you signed in with, on {circle.network === "mainnet" ? "Mainnet" : "Testnet"}.</p>
+          <p className="mt-1 text-ink-2">Use the wallet you signed in with{circle.network === "testnet" && ", on Testnet"}.</p>
         </li>
         <li className="space-y-3">
-          <p className="font-medium">3. Come back here</p>
-          <p className="text-ink-2">Kolo looks for your payment when you return. You can also check yourself.</p>
+          <div>
+            <p className="font-medium">3. Come back here</p>
+            <p className="mt-1 text-ink-2">Kolo looks for your payment when you return. You can also check yourself.</p>
+          </div>
           <Button onClick={verify} busy={busy}>{busy ? "Checking the Pi blockchain" : "I've paid, check now"}</Button>
           {notFound && (
             <Notice tone="warn">
