@@ -33,13 +33,18 @@ type Transfer = { type: string; asset_type: string; from: string; to: string; am
 
 /** A recent transfer to verify, plus unrelated real addresses for the other members. */
 async function recentTransfer(): Promise<{ transfer: Transfer; others: string[] }> {
-  const res = await fetch("https://api.testnet.minepi.com/payments?order=desc&limit=200");
-  const records: Transfer[] = (await res.json())._embedded.records;
-  const usable = records.find((p) => p.type === "payment" && p.asset_type === "native" && p.transaction_successful && p.from !== p.to && Number(p.amount) >= 0.01);
-  if (!usable) throw new Error("No usable Testnet transfer right now; run again");
-  const others = [...new Set(records.flatMap((p) => [p.from, p.to]))].filter((a) => a && a !== usable.from && a !== usable.to).slice(0, 4);
-  if (others.length < 4) throw new Error("Not enough Testnet activity right now; run again");
-  return { transfer: usable, others };
+  const records: Transfer[] = [];
+  let url = "https://api.testnet.minepi.com/payments?order=desc&limit=200";
+  // Testnet has quiet spells when a page is mostly one busy account, so look further back.
+  for (let page = 0; page < 15; page++) {
+    const body = await (await fetch(url, { signal: AbortSignal.timeout(15_000) })).json();
+    records.push(...body._embedded.records);
+    const usable = records.find((p) => p.type === "payment" && p.asset_type === "native" && p.transaction_successful && p.from !== p.to && Number(p.amount) >= 0.01);
+    const others = [...new Set(records.flatMap((p) => [p.from, p.to]))].filter((a) => a && a !== usable?.from && a !== usable?.to).slice(0, 4);
+    if (usable && others.length === 4) return { transfer: usable, others };
+    url = body._links.next.href;
+  }
+  throw new Error("Not enough Testnet activity in the last 3,000 payments; run again later");
 }
 
 async function main() {
@@ -130,7 +135,7 @@ try {
 }
 const total = lines.filter((l) => /^(PASS|FAIL)/.test(l)).length;
 log(`${total - lines.filter((l) => l.startsWith("FAIL")).length}/${total} checks passed`);
-writeFileSync("docs/evidence/e2e-testnet.txt", lines.join("\n") + "\n");
+if (total > 0) writeFileSync("docs/evidence/e2e-testnet.txt", lines.join("\n") + "\n");
 process.exit(failed ? 1 : 0);
 }
 void run();
