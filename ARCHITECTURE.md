@@ -35,7 +35,8 @@ Each flow is listed with the Pi rail behind it. Everything runs on real Testnet 
 | Sign in | Pi Authentication | `Pi.authenticate(['username','wallet_address'])`, verified by `GET /v2/me` |
 | Pay a member | Pi Wallet | A wallet-to-wallet transfer on the Pi blockchain |
 | Verify a payment | Pi blockchain | `GET api.mainnet.minepi.com/accounts/{payer}/payments` |
-| SDK payment check | Pi Payments (Testnet) | `/check`: `Pi.createPayment` → `/approve` → `/complete` |
+| Remind members | In-app notifications | `POST /v2/in_app_notifications/notify`, opt-in, one per person per day |
+| SDK payment check | Pi Payments (Testnet only) | `/check`: `Pi.createPayment` → `/approve` → `/complete` |
 | Invite members | Native share | `Pi.openShareDialog(title, message)` with the PiNet invite URL |
 | Rich invite links | PiNet | `<sub>.pinet.com` subdomain with OG metadata |
 | Listing | Developer Portal | Domain validation key at `/validation-key.txt`, privacy policy, Mainnet listing |
@@ -89,16 +90,18 @@ flowchart LR
 - `src/lib/pi/platform.ts`, `client.ts`: Pi Platform API and browser SDK.
 - `src/lib/circles/service.ts`: create, join, start, find payments.
 - `src/lib/circles/view.ts`: what one person sees of a circle. Pure, shared by real circles and `/example`.
+- `src/lib/reminders/`: the daily job. Finds payments in every running circle, then reminds people who opted in.
 - `src/components/`: session, home, new circle, circle screen.
 
 ## 7. Data model
 
 Amounts are integers in micro-Pi (1 Pi = 10,000,000). See `src/db/schema.ts`.
 
-- `users`: Pi uid, username, wallet address (unique)
-- `circles`: name, invite code, organiser, amount, cadence, size, status, network, start time
+- `users`: Pi uid, username, wallet address (unique), reminders on or off
+- `circles`: name, invite code, organiser, amount, cadence, size, status, network, start time, and the circle it continues
 - `memberships`: circle, user, slot (turn to collect)
 - `contributions`: one row per **verified** transfer, with a unique blockchain operation id
+- `reminder_log`: one row per person per day, so a job delivered twice sends once
 - `payments`: Pi SDK payments, used only by `/check`
 
 Rounds, due dates and payment records are derived, never stored, so they can't drift from the facts.
@@ -109,6 +112,9 @@ Rounds, due dates and payment records are derived, never stored, so they can't d
 - **Joining:** capacity is checked inside the insert, so two people can't take the last place.
 - **Starting:** a conditional update, so a double tap starts once.
 - **Finding payments:** opening a circle, or returning to it, checks the five newest unsettled rounds for every member. The button does the same for one round.
+- **Leaving:** only before the start. If the organiser leaves, the circle is cancelled.
+- **Repeating:** once every round is over, any member can open the next circle. A unique link to the old one means there is only ever one.
+- **Reminders:** on the day a round opens, on its last day, and for three days after a missed payment. If the blockchain can't be read, nobody is reminded, because a wrong reminder could make someone pay twice.
 - **Checking a payment:** unique indexes on the blockchain operation and on circle + round + payer.
 
 ## 9. Stack and why
@@ -135,8 +141,8 @@ Deadline: **2027-01-05 23:59 PT = 2027-01-06 08:59 Lagos**. Target: submit by **
 
 | Dates | Ships | Needs |
 |---|---|---|
-| Done | Sign-in, circles, direct pay, blockchain checks, payment records, automatic payment finding, public example, privacy page, repo pushed, logo | |
+| Done | Sign-in, circles, direct pay, blockchain checks, payment records, automatic payment finding, public example, leaving and repeating circles, wallet fallback, reminders, listing images and text, privacy page, repo pushed, logo | |
 | Dec 25–27 | Deployed, real sign-in and a real circle on Testnet | Vercel, Turso, Pi app |
 | Dec 28–30 | Mainnet app, domain validation, PiNet, logo, listing submitted, first real circles (daily, small) | KYC, 3 to 5 real people |
-| Dec 31–Jan 3 | Fixes from real use, reminders if time allows, demo video, README | Circle members |
+| Dec 31–Jan 3 | Fixes from real use, demo video, README | Circle members |
 | Jan 4 | Submit | |
