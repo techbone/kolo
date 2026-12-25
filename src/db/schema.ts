@@ -50,6 +50,8 @@ export const circles = sqliteTable("circles", {
   status: text("status", { enum: ["forming", "active"] }).notNull().default("forming"),
   network: text("network", { enum: ["testnet", "mainnet"] }).notNull(),
   startsAt: text("starts_at"),
+  /** The finished circle this one continues. Unique, so a circle is only continued once. */
+  previousId: text("previous_id").unique(),
   createdAt: text("created_at").notNull().default(now),
 });
 

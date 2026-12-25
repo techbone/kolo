@@ -6,12 +6,14 @@ type Input = {
   members: { userId: string; username: string; slot: number | null; joinedAt: string; wallet: string | null }[];
   paid: { round: number; payerId: string; paidAt: string; txid: string | null }[];
   records: Map<string, Reliability>;
+  /** Invite code of the circle that continues this one. */
+  nextCode?: string | null;
   viewerId: string;
   now: Date;
 };
 
 /** What one person sees of a circle. Pure, so real circles and the public example share it. */
-export function buildCircleView({ circle, members, paid, records, viewerId, now }: Input) {
+export function buildCircleView({ circle, members, paid, records, nextCode = null, viewerId, now }: Input) {
   const isMember = members.some((m) => m.userId === viewerId);
   const startsAt = circle.startsAt ? new Date(circle.startsAt) : null;
 
@@ -44,6 +46,7 @@ export function buildCircleView({ circle, members, paid, records, viewerId, now 
       })
     : [];
 
+  const completed = circle.status === "active" && paid.length === circle.size * (circle.size - 1);
   return {
     code: circle.inviteCode,
     name: circle.name,
@@ -51,7 +54,10 @@ export function buildCircleView({ circle, members, paid, records, viewerId, now 
     cadence: circle.cadence,
     size: circle.size,
     network: circle.network,
-    status: circle.status === "active" && paid.length === circle.size * (circle.size - 1) ? ("completed" as const) : circle.status,
+    status: completed ? ("completed" as const) : circle.status,
+    /** Every round is over, whether or not everyone paid. */
+    ended: completed || (rounds.length > 0 && now > new Date(rounds[rounds.length - 1].dueAt)),
+    nextCode: isMember ? nextCode : null,
     currentRound: startsAt ? currentRound(startsAt, circle.cadence, circle.size, now) : null,
     isMember,
     isOrganiser: circle.organiserId === viewerId,

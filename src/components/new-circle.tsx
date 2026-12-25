@@ -6,6 +6,7 @@ import { piToUnits, unitsToPi } from "@/lib/ledger/amount";
 import { CADENCES, MAX_SIZE, MIN_SIZE, type Cadence } from "@/lib/ledger/circle";
 import { useSession } from "./session";
 import { Button, Notice, SignIn } from "./ui";
+import { WalletSetup } from "./wallet-setup";
 
 const field = "mt-2 h-12 w-full rounded-[var(--radius-control)] border border-line bg-surface px-3 text-base placeholder:text-ink-3";
 const PERIOD: Record<Cadence, string> = { daily: "days", weekly: "weeks", monthly: "months" };
@@ -43,6 +44,8 @@ export function NewCircle() {
       <h1 className="font-display text-[28px] font-semibold tracking-[-0.02em]">Start a circle</h1>
       {!session ? (
         <div className="mt-6"><SignIn /></div>
+      ) : !session.wallet ? (
+        <div className="mt-6"><WalletSetup /></div>
       ) : (
         <form className="mt-6 space-y-5" onSubmit={(e) => (e.preventDefault(), void submit())}>
           <label className="block text-sm font-medium">

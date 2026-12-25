@@ -1,6 +1,8 @@
 "use client";
 
 import { Check, Copy, ExternalLink } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { CircleView } from "@/lib/circles/view";
 import { unitsToPi } from "@/lib/ledger/amount";
@@ -8,7 +10,8 @@ import type { PaymentStatus, Reliability } from "@/lib/ledger/circle";
 import { share } from "@/lib/pi/client";
 import { explorerTxUrl, shortHash } from "@/lib/pi/explorer";
 import { useSession } from "./session";
-import { Button, Loading, Notice, SignIn } from "./ui";
+import { Button, Loading, Notice, primaryButton, SignIn } from "./ui";
+import { WalletSetup } from "./wallet-setup";
 
 type Round = CircleView["rounds"][number];
 const day = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -63,6 +66,7 @@ export function CircleScreen({ code }: { code: string }) {
     <CircleDetail circle={circle} onVerify={verify}>
       {error && <Notice>{error}</Notice>}
       {circle.status === "forming" && <Forming circle={circle} path={path} onChange={setCircle} />}
+      {circle.ended && circle.isMember && <Again circle={circle} path={path} />}
     </CircleDetail>
   );
 }
@@ -85,8 +89,11 @@ export function CircleDetail({ circle, onVerify, children }: { circle: CircleVie
       {circle.status === "completed" && (
         <p className="rounded-[var(--radius-card)] bg-accent-soft px-4 py-3 text-sm text-accent">Finished. Everyone paid and everyone collected.</p>
       )}
+      {circle.ended && circle.status !== "completed" && (
+        <p className="rounded-[var(--radius-card)] border border-line bg-surface px-4 py-3 text-sm text-ink-2">Every round is over, but some payments are still missing.</p>
+      )}
       {dues.map((r) => <PayCard key={r.number} circle={circle} round={r} onVerify={onVerify} />)}
-      {circle.status === "active" && circle.isMember && dues.length === 0 && <NothingDue circle={circle} />}
+      {circle.status === "active" && !circle.ended && circle.isMember && dues.length === 0 && <NothingDue circle={circle} />}
 
       <Members circle={circle} />
       {circle.rounds.length > 0 && <Rounds circle={circle} />}
@@ -94,10 +101,54 @@ export function CircleDetail({ circle, onVerify, children }: { circle: CircleVie
   );
 }
 
-function Forming({ circle, path, onChange }: { circle: CircleView; path: string; onChange: (c: CircleView) => void }) {
-  const { api, sandbox } = useSession();
-  const [busy, setBusy] = useState<"join" | "start" | null>(null);
+function Again({ circle, path }: { circle: CircleView; path: string }) {
+  const { api } = useSession();
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function again() {
+    setBusy(true);
+    try {
+      router.push(`/c/${(await api<{ code: string }>(`${path}/again`, {})).code}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-4">
+      <h2 className="font-display text-base font-semibold">{circle.nextCode ? "The next circle is open" : "Go again?"}</h2>
+      <p className="text-sm leading-relaxed text-ink-2">
+        {circle.nextCode
+          ? "Same amount and schedule. Join before it starts."
+          : "Same amount and schedule, with new turns. People who paid on time collect earlier."}
+      </p>
+      {circle.nextCode ? <Link href={`/c/${circle.nextCode}`} className={primaryButton}>See the next circle</Link> : <Button onClick={again} busy={busy}>Start the next circle</Button>}
+      {error && <Notice>{error}</Notice>}
+    </section>
+  );
+}
+
+function Forming({ circle, path, onChange }: { circle: CircleView; path: string; onChange: (c: CircleView) => void }) {
+  const { api, sandbox, session } = useSession();
+  const router = useRouter();
+  const [busy, setBusy] = useState<"join" | "start" | "leave" | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function leave() {
+    setBusy("leave");
+    setError(null);
+    try {
+      await api(`${path}/leave`, {});
+      router.push("/");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setBusy(null);
+    }
+  }
 
   async function act(action: "join" | "start") {
     setBusy(action);
@@ -130,9 +181,13 @@ function Forming({ circle, path, onChange }: { circle: CircleView; path: string;
             <li>Kolo can&apos;t refund you or force anyone to pay. Join people you trust, or check their record below.</li>
             <li>Members will see your username, wallet address and payment record.</li>
           </ul>
-          <Button onClick={() => act("join")} busy={busy === "join"} disabled={circle.members.length >= circle.size}>
-            {circle.members.length >= circle.size ? "This circle is full" : "Join this circle"}
-          </Button>
+          {session?.wallet || circle.members.length >= circle.size ? (
+            <Button onClick={() => act("join")} busy={busy === "join"} disabled={circle.members.length >= circle.size}>
+              {circle.members.length >= circle.size ? "This circle is full" : "Join this circle"}
+            </Button>
+          ) : (
+            <WalletSetup />
+          )}
         </>
       ) : (
         <>
@@ -152,6 +207,19 @@ function Forming({ circle, path, onChange }: { circle: CircleView; path: string;
             </>
           ) : (
             <p className="text-xs text-ink-2">Waiting for the organiser to start the circle.</p>
+          )}
+          {confirming ? (
+            <div className="space-y-3 border-t border-line pt-4">
+              <p className="text-sm">{circle.isOrganiser ? "Cancel this circle for everyone who joined?" : "Leave this circle?"}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button secondary onClick={() => setConfirming(false)}>Keep it</Button>
+                <Button secondary onClick={leave} busy={busy === "leave"}>{circle.isOrganiser ? "Cancel circle" : "Leave"}</Button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setConfirming(true)} className="h-11 w-full text-sm text-ink-2 underline decoration-line underline-offset-4">
+              {circle.isOrganiser ? "Cancel this circle" : "Leave this circle"}
+            </button>
           )}
         </>
       )}

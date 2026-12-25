@@ -14,6 +14,8 @@ import { buildCircleView } from "./view";
 
 const { circles, contributions, memberships, users } = schema;
 
+const newCode = () => randomBytes(5).toString("hex").toUpperCase();
+
 function requireWallet(user: User) {
   if (!user.walletAddress) {
     throw new UserError("Kolo needs your Pi wallet address so members can pay you. Sign in again and allow it.", 422);
@@ -32,7 +34,7 @@ export async function createCircle(
 ): Promise<string> {
   requireWallet(user);
   const id = randomUUID();
-  const inviteCode = randomBytes(5).toString("hex").toUpperCase();
+  const inviteCode = newCode();
   await db().batch([
     db().insert(circles).values({ id, inviteCode, organiserId: user.id, network: env().PI_NETWORK, ...input }),
     db().insert(memberships).values({ id: randomUUID(), circleId: id, userId: user.id }),
@@ -56,6 +58,42 @@ export async function joinCircle(user: User, code: string) {
     });
     if (!already) throw new UserError("This circle is full or has already started");
   }
+}
+
+/** Leave before the start. When the organiser leaves, the circle is cancelled. */
+export async function leaveCircle(user: User, code: string) {
+  const circle = await findCircle(code);
+  // Both deletes only touch a circle that is still forming, so nobody can slip out of a running one.
+  const forming = db().select({ id: circles.id }).from(circles).where(and(eq(circles.id, circle.id), eq(circles.status, "forming")));
+  if (circle.organiserId === user.id) {
+    const [, cancelled] = await db().batch([
+      db().delete(memberships).where(inArray(memberships.circleId, forming)),
+      db().delete(circles).where(and(eq(circles.id, circle.id), eq(circles.status, "forming"))),
+    ]);
+    if (cancelled.rowsAffected === 0) throw new UserError("This circle has already started");
+    return;
+  }
+  const left = await db().delete(memberships).where(and(eq(memberships.userId, user.id), inArray(memberships.circleId, forming)));
+  if (left.rowsAffected === 0) throw new UserError("You can't leave once the circle has started");
+}
+
+/** Start forming the next circle with the same terms. Whoever taps first organises it. */
+export async function repeatCircle(user: User, code: string): Promise<string> {
+  const view = await getCircle(user, code);
+  if (!view.isMember) throw new UserError("You're not in this circle", 403);
+  if (!view.ended) throw new UserError("This circle is still running");
+  requireWallet(user);
+  const previous = await findCircle(code);
+  const id = randomUUID();
+  await db().transaction(async (tx) => {
+    const created = await tx.insert(circles).values({
+      id, inviteCode: newCode(), organiserId: user.id, network: previous.network, previousId: previous.id,
+      name: previous.name, amountUnits: previous.amountUnits, cadence: previous.cadence, size: previous.size,
+    }).onConflictDoNothing().returning({ id: circles.id });
+    if (created.length) await tx.insert(memberships).values({ id: randomUUID(), circleId: id, userId: user.id });
+  });
+  // Someone else may have got there first; either way there is exactly one next circle.
+  return (await db().query.circles.findFirst({ where: eq(circles.previousId, previous.id) }))!.inviteCode;
 }
 
 export async function startCircle(user: User, code: string) {
@@ -196,7 +234,8 @@ export async function getCircle(user: User, code: string, now = new Date()) {
   const members = await loadMembers(circle.id);
   const records = await recordsFor(members.map((m) => m.userId), now);
   const paid = await db().select().from(contributions).where(eq(contributions.circleId, circle.id));
-  return buildCircleView({ circle, members, paid, records, viewerId: user.id, now });
+  const next = await db().query.circles.findFirst({ where: eq(circles.previousId, circle.id) });
+  return buildCircleView({ circle, members, paid, records, nextCode: next?.inviteCode ?? null, viewerId: user.id, now });
 }
 
 export async function listCircles(user: User) {
@@ -210,7 +249,7 @@ export async function listCircles(user: User) {
       const c = await getCircle(user, code);
       const owed = c.rounds.flatMap((r) => r.payments.filter((p) => p.me && (p.status === "due" || p.status === "overdue")));
       return {
-        code: c.code, name: c.name, amountUnits: c.amountUnits, cadence: c.cadence, size: c.size, status: c.status,
+        code: c.code, name: c.name, amountUnits: c.amountUnits, cadence: c.cadence, size: c.size, status: c.status, ended: c.ended,
         memberCount: c.members.length, currentRound: c.currentRound,
         owed: owed.length, overdue: owed.some((p) => p.status === "overdue"),
       };

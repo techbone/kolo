@@ -6,12 +6,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { CircleSummary } from "@/lib/circles/service";
 import { unitsToPi } from "@/lib/ledger/amount";
+import { shortHash } from "@/lib/pi/explorer";
 import { useSession } from "./session";
 import { Button, Loading, Notice, primaryButton, secondaryButton, SignIn } from "./ui";
+import { WalletSetup } from "./wallet-setup";
 
 export function Home() {
   const { session } = useSession();
-  return session ? <MyCircles username={session.username} hasWallet={session.hasWallet} /> : <Welcome />;
+  return session ? <MyCircles username={session.username} wallet={session.wallet} /> : <Welcome />;
 }
 
 function Welcome() {
@@ -60,8 +62,8 @@ function Example() {
   );
 }
 
-function MyCircles({ username, hasWallet }: { username: string; hasWallet: boolean }) {
-  const { api, signIn, state } = useSession();
+function MyCircles({ username, wallet }: { username: string; wallet: string | null }) {
+  const { api } = useSession();
   const [circles, setCircles] = useState<CircleSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,13 +80,9 @@ function MyCircles({ username, hasWallet }: { username: string; hasWallet: boole
       <div>
         <h1 className="font-display text-[28px] font-semibold tracking-[-0.02em]">Your circles</h1>
         <p className="font-mono text-sm text-ink-2">@{username}</p>
+        {wallet && <p className="mt-1 text-xs text-ink-3">Members pay you at <span className="font-mono">{shortHash(wallet, 6, 6)}</span></p>}
       </div>
-      {!hasWallet && (
-        <div className="space-y-3">
-          <Notice tone="warn">Members need your wallet address to pay you. Allow it to create or join a circle.</Notice>
-          <Button secondary onClick={() => signIn()} busy={state === "connecting"}>Allow wallet address</Button>
-        </div>
-      )}
+      {!wallet && <WalletSetup />}
       {error && (
         <div className="space-y-3">
           <Notice>{error}</Notice>
@@ -106,7 +104,7 @@ function MyCircles({ username, hasWallet }: { username: string; hasWallet: boole
                   <span className="block truncate text-sm font-medium">{c.name}</span>
                   <span className="block text-xs text-ink-2">
                     <span className="font-mono tabular-nums">{unitsToPi(c.amountUnits)} Pi</span> {c.cadence} ·{" "}
-                    {c.status === "forming" ? `${c.memberCount} of ${c.size} joined` : c.status === "completed" ? "Finished" : `Round ${c.currentRound} of ${c.size}`}
+                    {c.status === "forming" ? `${c.memberCount} of ${c.size} joined` : c.ended ? "Finished" : `Round ${c.currentRound} of ${c.size}`}
                   </span>
                 </span>
                 {c.owed > 0 && (
