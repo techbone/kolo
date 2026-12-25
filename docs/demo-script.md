@@ -4,11 +4,11 @@ Pi Next requires the video to cover: what the app is, a walkthrough of features 
 
 | Time | Screen | Narration | Must be true before recording |
 |---|---|---|---|
-| 0:00–0:15 | Live circle, round paying out, txid appears | "This pot just paid out, and nobody was holding it." | A real circle with a payout on Mainnet (or Testnet, labelled) |
-| 0:15–0:40 | — | The problem: the alajo who disappears, the member who collects and stops paying | Sourced numbers in the README |
-| 0:40–1:30 | Create circle → share invite → join | Pi sign-in, reliability-based slots | 3+ real Pi accounts |
-| 1:30–2:20 | Contribute: Approve → Sign → Confirm → Verified | Pi payments and on-chain proof | Block explorer link opens |
-| 2:20–2:45 | Member profile and reliability record | Why strangers can trust each other | Real history data |
-| 2:45–3:00 | Live link and real-user numbers | Who it's for, beyond Nigeria | Retention metric from M5 |
+| 0:00–0:15 | A live circle. Tap "I've paid, check now"; it turns Verified and the txid appears | "That payment went straight from one member to another. Nobody was holding it." | A real Mainnet circle with a payment due |
+| 0:15–0:40 | Talking over the circle screen | The problem: the collector who disappears, the member who collects and stops paying | Sourced example in the README |
+| 0:40–1:20 | Start a circle → share the invite → a second phone joins → start | Pi sign-in, and how the payment record sets the turn order | 3+ real Pi accounts |
+| 1:20–2:10 | Copy the address → send in Pi Wallet → return → Verified → open the block explorer | Pi is the payment and the proof. Kolo never holds it | Explorer link opens on Mainnet |
+| 2:10–2:40 | Member list with on time, late and missed counts | What Kolo can't do: force a payment. What it does instead: a record that follows you | Real history from at least one finished round |
+| 2:40–3:00 | Live link and real-user numbers | Who it's for, beyond Nigeria | Real counts from the database |
 
 Rules: record real runs, never stage results, and say on screen if footage is sped up.

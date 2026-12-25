@@ -80,6 +80,8 @@ flowchart LR
   API --> DB
 ```
 
+**Deployments.** One repo, two Vercel projects, because Pi fixes the network per app and requires the Testnet and Mainnet apps to use different domains. Each has its own Turso database and environment variables, so test circles never mix with real ones. Sign-in is first tested from localhost through the Pi Sandbox, which needs no deployment.
+
 ## 6. Components
 
 - `src/lib/ledger/`: pure rules for amounts, schedule, turn order and payment records.
@@ -114,7 +116,7 @@ Rounds, due dates and payment records are derived, never stored, so they can't d
 | Next.js 16 (App Router) + TypeScript | Playbook default; one deploy for the UI and API on Vercel's free tier |
 | Tailwind v4 | Comes with the scaffold; design tokens live in `globals.css` |
 | Drizzle + libSQL (Turso) | Zero-setup local SQLite file, free hosted tier, typed schema |
-| iron-session | Encrypted cookie session; the Next 16 docs use it for Cache Components |
+| iron-session | Sealed session token sent in a header, because iframes in Pi Browser block cookies |
 | Vitest | Fast unit tests for the ledger logic |
 
 ## 10. Out of scope
