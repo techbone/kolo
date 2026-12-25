@@ -11,7 +11,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "db:push": "drizzle-kit push",
     "check:pi": "tsx scripts/check-pi.ts",
-    "e2e": "tsx scripts/e2e.ts"
+    "e2e": "tsx scripts/e2e.ts",
+    "stats": "tsx scripts/stats.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
