@@ -72,6 +72,7 @@ Reference feel: Linear, Stripe, Phantom. Restrained, confident, dense where it h
 ## Workflow
 
 - Commits are short, lowercase conventional commits (`feat: add circle invite`), with no body and **no Co-Authored-By or "Generated with" lines**.
+- Commit and push each finished piece on its own, so the history shows the work as it happened. Never backdate or split work artificially.
 - Git identity is personal and set locally, never globally (`musaawwaletudaye@gmail.com`). Remote: `git@github-personal:techbone/kolo.git`.
 - Log every surprise from the Pi rails in `docs/build-log.md`: the dead end, the path chosen, and the test that guards it.
 - Run `pnpm test`, `pnpm lint` and `pnpm typecheck` before committing. Run `pnpm build && pnpm e2e` after touching circles or payments.
