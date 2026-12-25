@@ -46,3 +46,15 @@ Each time the Pi rails or our own code surprise us, log it here: the dead end, t
 ## 2026-12-25: The test that needed a busy network
 
 - The end-to-end test took its addresses from the last 200 Testnet payments. In a quiet spell those were nearly all one account, so it could not run. It now looks further back, and a run with no checks no longer overwrites the saved evidence.
+
+## 2026-12-25: What if Pi doesn't share the wallet address?
+
+- Every circle depends on the address, and Pi's docs list it for the browser SDK but not for `/me`. We can't confirm it until a real sign-in.
+- **Path chosen:** if it's missing, the member pastes it from Pi Wallet. A wallet that can't be linked no longer blocks sign-in either.
+- **Guard:** `pnpm e2e` rejects a mistyped address, one linked to someone else, and a swap while a circle is running.
+
+## 2026-12-25: A daily job that may run twice
+
+- Vercel can deliver the same scheduled run more than once, or skip one. Reminders are therefore claimed in the database before they are sent, one per person per day, and the claim is released if Pi rejects the batch.
+- If the blockchain can't be read, the job reminds nobody in that circle.
+- **Guard:** `pnpm e2e` runs the job twice at once and expects one recorded payment. Sending through Pi still needs a real API key to test.
