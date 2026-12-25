@@ -19,7 +19,8 @@ const PORT = 3111;
 const BASE = `http://localhost:${PORT}`;
 const dir = mkdtempSync(join(tmpdir(), "kolo-e2e-"));
 const password = "e2e-only-password-e2e-only-password";
-const env = { ...process.env, DATABASE_URL: `file:${dir}/e2e.db`, SESSION_PASSWORD: password, PI_NETWORK: "testnet", PI_API_KEY: "" };
+const cronSecret = "e2e-only-cron-secret";
+const env = { ...process.env, DATABASE_URL: `file:${dir}/e2e.db`, SESSION_PASSWORD: password, PI_NETWORK: "testnet", PI_API_KEY: "", CRON_SECRET: cronSecret };
 
 const lines: string[] = [];
 let failed = 0;
@@ -116,6 +117,13 @@ async function main() {
   check("finds a payment the payer never reported", found?.txid === transfer.transaction_hash);
   check("credits it to the payer and nobody else", record(synced.data.circle, "payer").onTime === 1 && synced.data.circle.rounds[0].payments.filter((p: { txid: string | null }) => p.txid).length === 1);
   check("outsiders can't trigger a check", (await call("outsider", `${path}/sync`, {})).status === 403);
+
+  await db.execute("delete from contributions");
+  const cron = (auth?: string) => fetch(`${BASE}/api/cron/daily`, { headers: auth ? { Authorization: auth } : {} });
+  check("the daily job refuses strangers", (await cron()).status === 401 && (await cron("Bearer wrong")).status === 401);
+  const ran = await Promise.all([cron(`Bearer ${cronSecret}`), cron(`Bearer ${cronSecret}`)]);
+  const recorded = await db.execute("select txid from contributions");
+  check("the daily job finds the payment with nobody in the app, even run twice at once", ran.every((r) => r.ok) && recorded.rows.length === 1 && recorded.rows[0].txid === transfer.transaction_hash);
 
   check("can't leave a running circle", (await call("payer", `${path}/leave`, {})).status === 409);
   check("can't swap wallets while a circle is running", (await call("payer", "/api/me", { walletAddress: spare })).status === 409);
