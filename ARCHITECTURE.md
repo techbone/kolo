@@ -22,8 +22,8 @@ Kolo is a savings circle (ajo / esusu / susu / chama / paluwagan / hụi / arisa
 |---|---|
 | **Who** | A market trader in Lagos in a 10-person weekly ajo run by an *alajo* (collector). Or an office group in Manila running a paluwagan. |
 | **Today's workaround** | Cash or bank transfers to the collector, tracked in a notebook or WhatsApp group. The collector takes a fee, often one contribution per cycle. Trust is personal, so groups stay small and local. |
-| **Cost** | (a) Collector fraud: the whole pot is lost. Example to source: a Nigerian news report of an alajo absconding. (b) The collector's fee: about 1/30 of monthly savings for daily collectors. (c) Defaults after early payout. Figures are **hypotheses until sourced** in `docs/build-log.md`. |
-| **Outside evidence** | Naira ajo apps exist (Ajo, ThriftHub, Launchpad.ng coverage), which shows demand. TODO: cite one news report of collector fraud. |
+| **Cost** | (a) The collector loses or takes the money: [Kubwa, 2022](https://dailytrust.com/thrift-collector-in-dilemma-over-depositors-money-spent-on-sons-surgery/), [Lagos, 2017](https://www.pulse.ng/story/mmm-woman-flees-after-losing-customers-n45m-to-ponzi-scheme-2024080104315859266). (b) The fee: [one day's contribution a month](https://dailytrust.com/adashe-the-daily-monthly-contributions-changing-lives/) for daily collectors. (c) Defaults after early payout: **not yet sourced**. |
+| **Outside evidence** | Naira ajo apps exist (Ajo, ThriftHub, Launchpad.ng coverage), which shows demand. In the Philippines, the NBI investigated an [alleged P1 billion paluwagan scam](https://www.philstar.com/nation/2024/01/10/2324673/nbi-probes-p1-billion-paluwagan-scam) in 2024. |
 | **Sponsor removal test** | Remove Pi and three things vanish: identity (KYC'd one-human-one-account), the payment rail, and the public transaction proof. The core flow stops working. |
 
 ## 3. Capability map
@@ -133,8 +133,8 @@ Deadline: **2027-01-05 23:59 PT = 2027-01-06 08:59 Lagos**. Target: submit by **
 
 | Dates | Ships | Needs |
 |---|---|---|
-| Done | Sign-in, circles, direct pay, blockchain checks, payment records, privacy page | |
-| Dec 25–27 | Repo pushed, deployed, real sign-in and a real circle on Testnet | GitHub repo, Vercel, Turso, Pi app |
+| Done | Sign-in, circles, direct pay, blockchain checks, payment records, privacy page, repo pushed, logo | |
+| Dec 25–27 | Deployed, real sign-in and a real circle on Testnet | Vercel, Turso, Pi app |
 | Dec 28–30 | Mainnet app, domain validation, PiNet, logo, listing submitted, first real circles (daily, small) | KYC, 3 to 5 real people |
 | Dec 31–Jan 3 | Fixes from real use, reminders if time allows, demo video, README | Circle members |
 | Jan 4 | Submit | |

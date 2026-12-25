@@ -37,7 +37,13 @@ Latest output: [docs/evidence/e2e-testnet.txt](docs/evidence/e2e-testnet.txt). I
 
 ## The problem
 
-_A specific saver, their alajo, and what it costs them. See ARCHITECTURE.md §2._
+A trader in a Nigerian market saves a little every day with a collector, the *alajo*, who writes it in a notebook. It works until the person holding the money doesn't have it.
+
+- In Kubwa, Abuja, contributors who needed school fees and rent learned their collector had [spent their savings on a family member's surgery](https://dailytrust.com/thrift-collector-in-dilemma-over-depositors-money-spent-on-sons-surgery/). (Daily Trust, 2022)
+- In Lagos, a collector reportedly [put customers' ajo money into a Ponzi scheme and fled](https://www.pulse.ng/story/mmm-woman-flees-after-losing-customers-n45m-to-ponzi-scheme-2024080104315859266). (Pulse, 2017)
+- Honest collectors have a price too: the usual fee is [one day's contribution out of each month](https://dailytrust.com/adashe-the-daily-monthly-contributions-changing-lives/). (Daily Trust, 2026)
+
+Each time, one person holds everyone's money. Kolo removes that person.
 
 ## What it does
 
@@ -53,7 +59,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## The hard problem
 
-_Written from `docs/build-log.md` once we've hit it._
+**Proving a payment Kolo never touched.** Members pay in Pi Wallet, outside the app, so there is no callback to trust. Kolo reads the payer's transfers from the public blockchain and counts one only if the sender, recipient and amount match exactly, it succeeded, it happened after the round opened, and no other round has used it ([chain.ts](src/lib/pi/chain.ts)).
+
+The worst bug was in the button itself. When two checks ran at once, the payment was recorded once, but the slower check answered "no matching payment". A member could have believed that and paid twice. Every check now answers from the saved record, and the [end-to-end test](scripts/e2e.ts) fires both at once.
 
 ## What's real vs simplified
 
@@ -67,7 +75,12 @@ _Written from `docs/build-log.md` once we've hit it._
 
 ## Engineering decisions
 
-_From the build log._
+- **No app wallet.** Taking payments into a Kolo wallet would have made Kolo the collector it is meant to replace. It also needs [Pi's approval in both directions](https://developers.minepi.com/docs/build-first-app/Launch).
+- **Whole numbers for money.** Amounts are stored in units of 0.0000001 Pi, never as decimals.
+- **Rounds and records are calculated, not stored.** They come from the start date and the verified payments, so they can't drift from the facts.
+- **No cookies.** Pi loads apps in an iframe, where cookies can be blocked, so the session travels in a header.
+
+The dead ends are in the [build log](docs/build-log.md).
 
 ## Run it locally
 
