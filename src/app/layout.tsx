@@ -10,9 +10,9 @@ const schibsted = Schibsted_Grotesk({ variable: "--font-schibsted", subsets: ["l
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Kolo — savings circles on Pi",
+  title: "Kolo: savings circles on Pi",
   description:
-    "Run an ajo, esusu, susu or paluwagan on Pi. Every contribution and payout is a Pi transaction anyone can check.",
+    "Run an ajo, esusu, susu or paluwagan on Pi. Members pay each other directly, and Kolo checks every payment on the Pi blockchain.",
 };
 
 export const viewport: Viewport = {
