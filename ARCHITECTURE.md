@@ -54,7 +54,7 @@ Direct pay needs neither. It also makes the thesis literally true: with an app w
 | | Direct pay |
 |---|---|
 | Match rule | Same sender, same recipient, native Pi, exact amount, successful, after the round opened, not already counted |
-| Cost | The payer leaves Kolo, pays in Pi Wallet, and comes back to check |
+| Cost | The payer leaves Kolo to pay in Pi Wallet. Nobody has to report a payment: Kolo looks for it whenever any member opens the circle |
 | What Kolo can't do | Force a payment, refund one, or stop someone who has collected from leaving. The payment record is the deterrent |
 | Known limit | Pi's `/me` docs don't list the wallet address, so it comes from the SDK in the browser. It is checksum-checked, unique per account, and locked while a circle is running |
 
@@ -87,7 +87,8 @@ flowchart LR
 - `src/lib/ledger/`: pure rules for amounts, schedule, turn order and payment records.
 - `src/lib/pi/chain.ts`: reads and matches transfers on the public blockchain.
 - `src/lib/pi/platform.ts`, `client.ts`: Pi Platform API and browser SDK.
-- `src/lib/circles/service.ts`: create, join, start, verify, view.
+- `src/lib/circles/service.ts`: create, join, start, find payments.
+- `src/lib/circles/view.ts`: what one person sees of a circle. Pure, shared by real circles and `/example`.
 - `src/components/`: session, home, new circle, circle screen.
 
 ## 7. Data model
@@ -107,6 +108,7 @@ Rounds, due dates and payment records are derived, never stored, so they can't d
 - **Turn order:** fewest missed payments, then fewest late, then most on time. On a tie the organiser collects last, then earliest to join goes first.
 - **Joining:** capacity is checked inside the insert, so two people can't take the last place.
 - **Starting:** a conditional update, so a double tap starts once.
+- **Finding payments:** opening a circle, or returning to it, checks the five newest unsettled rounds for every member. The button does the same for one round.
 - **Checking a payment:** unique indexes on the blockchain operation and on circle + round + payer.
 
 ## 9. Stack and why
@@ -133,7 +135,7 @@ Deadline: **2027-01-05 23:59 PT = 2027-01-06 08:59 Lagos**. Target: submit by **
 
 | Dates | Ships | Needs |
 |---|---|---|
-| Done | Sign-in, circles, direct pay, blockchain checks, payment records, privacy page, repo pushed, logo | |
+| Done | Sign-in, circles, direct pay, blockchain checks, payment records, automatic payment finding, public example, privacy page, repo pushed, logo | |
 | Dec 25–27 | Deployed, real sign-in and a real circle on Testnet | Vercel, Turso, Pi app |
 | Dec 28–30 | Mainnet app, domain validation, PiNet, logo, listing submitted, first real circles (daily, small) | KYC, 3 to 5 real people |
 | Dec 31–Jan 3 | Fixes from real use, reminders if time allows, demo video, README | Circle members |

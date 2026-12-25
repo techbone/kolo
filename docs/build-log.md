@@ -36,3 +36,13 @@ Each time the Pi rails or our own code surprise us, log it here: the dead end, t
 ## 2026-12-25: Addresses carry a checksum
 
 - Horizon returned 400 for a made-up address. People send money to the address Kolo shows, so it now validates the checksum before saving one.
+
+## 2026-12-25: People forget to report payments
+
+- **Problem:** only the payer could trigger a check, so someone who paid and never came back was shown as having missed. That is unfair, and the record is the whole deterrent.
+- **Path chosen:** read the recipient's transfers instead of the payer's. One request covers every member, and anyone in the circle opening it triggers the check.
+- **Guard:** `pnpm e2e` deletes the recorded payment, has a different member open the circle, and requires it to be found and credited to the right person.
+
+## 2026-12-25: The test that needed a busy network
+
+- The end-to-end test took its addresses from the last 200 Testnet payments. In a quiet spell those were nearly all one account, so it could not run. It now looks further back, and a run with no checks no longer overwrites the saved evidence.

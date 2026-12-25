@@ -1,16 +1,16 @@
-Kolo end-to-end, 2026-12-25T06:45:39.973Z, live Pi Testnet chain
+Kolo end-to-end, 2026-12-25T06:46:29.883Z, live Pi Testnet chain
 PASS  API refuses requests with no session
 PASS  rejects a zero amount
 PASS  creates a circle
 PASS  can't start alone
-PASS  two people racing for the last place: exactly one gets it  (409,200)
+PASS  two people racing for the last place: exactly one gets it  (200,409)
 PASS  only the organiser can start
 PASS  a double-tapped start only starts once  (200,409)
 PASS  with equal records the organiser collects last
 PASS  can't join after the start
 PASS  non-members can't see wallet addresses
 PASS  a transfer from before the round doesn't count
-PASS  finds the real transfer on Pi Testnet  (tx 5621b8d2e10766642a1c377f81b74eb35f4c6820b09e8028326e4e9be5b3e663)
+PASS  finds the real transfer on Pi Testnet  (tx fcdfe068ea85716c428cc9b6f747de9d862283f63ca6362ec9bbfe8eaca59fc2)
 PASS  checking twice at once records it once
 PASS  another member can't claim that transfer
 PASS  you can't pay yourself on your own round

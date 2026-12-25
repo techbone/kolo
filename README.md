@@ -2,8 +2,8 @@
 
 <!-- Cover screenshot of the real UI goes here at M4 -->
 
-![rails](https://img.shields.io/badge/rails-Pi%20Testnet-1F6B4A) ![stack](https://img.shields.io/badge/stack-Next.js%2016-111) ![hackathon](https://img.shields.io/badge/Pi%20Next-2026-111)
-<!-- tests-N passing · live-<url> badges added once true -->
+![tests](https://img.shields.io/badge/tests-40%20passing-1F6B4A) ![rails](https://img.shields.io/badge/rails-Pi%20Testnet-1F6B4A) ![stack](https://img.shields.io/badge/stack-Next.js%2016-111) ![hackathon](https://img.shields.io/badge/Pi%20Next-2026-111)
+<!-- live-<url> badge added once true -->
 
 ### Ajo where nobody can run away with the money.
 
@@ -18,9 +18,11 @@ _Video (≤ 3:00) is added at M6._
 ## Verify it yourself in 60 seconds
 
 ```bash
-pnpm install && pnpm test          # 35 tests
-pnpm build && pnpm e2e             # 17 checks against the live Pi Testnet blockchain
+pnpm install && pnpm test          # 40 tests
+pnpm build && pnpm e2e             # 20 checks against the live Pi Testnet blockchain
 ```
+
+No Pi account? `/example` is a circle you can play with: pay a round, or skip a day and see what the others see. The people are made up; the rules and screen are the real ones.
 
 Latest output: [docs/evidence/e2e-testnet.txt](docs/evidence/e2e-testnet.txt). It inserts test users directly and verifies a public transfer between strangers; it is not evidence of Kolo users.
 
@@ -51,7 +53,7 @@ Each time, one person holds everyone's money. Kolo removes that person.
 |---|---|---|
 | Sign in | Taps "Continue with Pi" | `Pi.authenticate` → `GET /v2/me` |
 | Pay a round | Sends Pi to the member collecting | Pi Wallet transfer |
-| Prove it | Taps "I've paid, check now" | Public Pi blockchain (Horizon) |
+| Prove it | Nothing. Kolo finds the payment when any member opens the circle | Public Pi blockchain (Horizon) |
 
 ## Architecture
 
@@ -69,6 +71,7 @@ The worst bug was in the button itself. When two checks ran at once, the payment
 |---|---|---|
 | Payment checks | Live Pi blockchain | Real, tested on Testnet |
 | Turns, records, invites | Kolo's database | Real |
+| Example circle (`/example`) | Same rules and screen as real circles | Made-up people and payments, labelled as such |
 | Pi sign-in | Pi Platform API | Built, not yet run with a real Pi account |
 | Wallet address | Pi SDK in the browser | Simplified: Pi's `/me` docs don't list it, so the server can't confirm it |
 | Making someone pay | Nothing | Not built: the payment record is the deterrent |
