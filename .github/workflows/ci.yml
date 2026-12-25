@@ -1,8 +1,7 @@
 name: ci
+# Manual for now: the account can't run hosted jobs yet. Add `push` back once it can.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
