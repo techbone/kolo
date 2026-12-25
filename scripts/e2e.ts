@@ -40,8 +40,8 @@ async function recentTransfer(): Promise<{ transfer: Transfer; others: string[] 
     const body = await (await fetch(url, { signal: AbortSignal.timeout(15_000) })).json();
     records.push(...body._embedded.records);
     const usable = records.find((p) => p.type === "payment" && p.asset_type === "native" && p.transaction_successful && p.from !== p.to && Number(p.amount) >= 0.01);
-    const others = [...new Set(records.flatMap((p) => [p.from, p.to]))].filter((a) => a && a !== usable?.from && a !== usable?.to).slice(0, 4);
-    if (usable && others.length === 4) return { transfer: usable, others };
+    const others = [...new Set(records.flatMap((p) => [p.from, p.to]))].filter((a) => a && a !== usable?.from && a !== usable?.to).slice(0, 5);
+    if (usable && others.length === 5) return { transfer: usable, others };
     url = body._links.next.href;
   }
   throw new Error("Not enough Testnet activity in the last 3,000 payments; run again later");
@@ -52,6 +52,7 @@ async function main() {
   if (push.status !== 0) throw new Error(push.stderr || push.stdout);
   const db = createClient({ url: env.DATABASE_URL });
   const { transfer, others } = await recentTransfer();
+  const spare = others[4];
 
   const wallets: Record<string, string> = {
     organiser: others[0], collector: transfer.to, payer: transfer.from, extra1: others[1], extra2: others[2], outsider: others[3],
@@ -115,6 +116,24 @@ async function main() {
   check("finds a payment the payer never reported", found?.txid === transfer.transaction_hash);
   check("credits it to the payer and nobody else", record(synced.data.circle, "payer").onTime === 1 && synced.data.circle.rounds[0].payments.filter((p: { txid: string | null }) => p.txid).length === 1);
   check("outsiders can't trigger a check", (await call("outsider", `${path}/sync`, {})).status === 403);
+
+  check("can't leave a running circle", (await call("payer", `${path}/leave`, {})).status === 409);
+  check("can't swap wallets while a circle is running", (await call("payer", "/api/me", { walletAddress: spare })).status === 409);
+  check("a running circle can't be repeated", (await call("payer", `${path}/again`, {})).status === 409);
+  await db.execute({ sql: "update circles set starts_at = ? where invite_code = ?", args: [new Date(Date.now() - 30 * 864e5).toISOString(), created.data.code] });
+  const again = await Promise.all([call("payer", `${path}/again`, {}), call("collector", `${path}/again`, {})]);
+  check("two members repeating a finished circle get the same next one", again.every((r) => r.status === 201) && again[0].data.code === again[1].data.code);
+  const nextPath = `/api/circles/${again[0].data.code}`;
+  const next = (await call("payer", nextPath)).data.circle;
+  check("the next circle has one member and the same terms", next.members.length === 1 && next.amountUnits === circle.amountUnits && next.size === circle.size);
+  const [lead, guest] = next.isOrganiser ? ["payer", "collector"] : ["collector", "payer"];
+  await call(guest, `${nextPath}/join`, {});
+  check("a member can leave before the start", (await call(guest, `${nextPath}/leave`, {})).status === 200 && (await call(lead, nextPath)).data.circle.members.length === 1);
+  check("the organiser can cancel before the start", (await call(lead, `${nextPath}/leave`, {})).status === 200 && (await call(lead, nextPath)).status === 404);
+
+  check("rejects a mistyped wallet address", (await call("outsider", "/api/me", { walletAddress: `${others[3].slice(0, -1)}${others[3].endsWith("A") ? "B" : "A"}` })).status === 422);
+  check("rejects a wallet linked to someone else", (await call("outsider", "/api/me", { walletAddress: others[0] })).status === 409);
+  check("saves a wallet address by hand", (await call("outsider", "/api/me", { walletAddress: spare })).data.wallet === spare);
 }
 
 async function run() {
