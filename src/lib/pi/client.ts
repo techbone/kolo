@@ -4,7 +4,7 @@
  */
 import type { PaymentDTO } from "./types";
 
-type AuthResult = { accessToken: string; user: { uid: string; username?: string } };
+type AuthResult = { accessToken: string; user: { uid: string; username?: string; wallet_address?: string } };
 
 type PaymentCallbacks = {
   onReadyForServerApproval: (paymentId: string) => void;
@@ -68,7 +68,7 @@ export function initPi(sandbox: boolean): Promise<PiSDK> {
  * Pi.authenticate never resolves outside Pi Browser / sandbox, so it is bounded.
  * Incomplete payments surfaced here are returned for the caller to resolve once it has a session.
  */
-export async function authenticate(sandbox: boolean, scopes = ["username", "payments"]) {
+export async function authenticate(sandbox: boolean, scopes: string[]) {
   const Pi = await initPi(sandbox);
   const incomplete: PaymentDTO[] = [];
   const auth = await withTimeout(

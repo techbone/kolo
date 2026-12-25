@@ -16,6 +16,6 @@
 
 ## Submission paragraph (draft, finalised at M6)
 
-Kolo is a savings circle (ajo, esusu, susu, paluwagan) built on Pi. Members sign in with Pi, contribute to each round with Pi payments, and the round's pot goes to the next member in line. Every contribution and payout is a Pi transaction with a public hash. No collector ever holds the money, and every member is a KYC-verified Pi user with a reliability record across circles. It's built for the hundreds of millions of people who already save this way, starting in Nigeria and the Philippines.
+Kolo is a savings circle (ajo, esusu, susu, paluwagan) built on Pi. Members sign in with Pi, and each round they pay the person collecting directly, wallet to wallet. Kolo sets the turns, verifies every payment on the public Pi blockchain and keeps a record of who pays on time. That record decides who collects first. Kolo never holds anyone's Pi, so there is no collector to run away with it.
 
 Links: live app · repo · demo video.

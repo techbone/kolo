@@ -33,7 +33,13 @@ describe("findTransfer", () => {
   });
 });
 
-it("validates address shape", () => {
-  expect(isPiAddress(A)).toBe(true);
-  expect(isPiAddress("GABC")).toBe(false);
+describe("isPiAddress", () => {
+  it("accepts real addresses taken from the public chain", () => {
+    expect(isPiAddress("GAB3R3V6Y2FPUBHLGCUGZ6DET5AE4WRQRDWX7SZMTQXGT3RXG4FN4T77")).toBe(true);
+    expect(isPiAddress("GALYJFJ5SVD45FBWN2GT4IW67SEZ3IBOFSBSPUFCWV427NBNLG3PXEQU")).toBe(true);
+  });
+  it("rejects one wrong character, and the wrong shape", () => {
+    expect(isPiAddress("GAB3R3V6Y2APUBHLGCUGZ6DET5AE4WRQRDWX7SZMTQXGT3RXG4FN4T77")).toBe(false);
+    expect(isPiAddress("GABC")).toBe(false);
+  });
 });

@@ -24,7 +24,23 @@ export type ChainPayment = {
 
 export type ExpectedTransfer = { from: string; to: string; amountUnits: number; notBefore: Date };
 
-export const isPiAddress = (s: string) => /^G[A-Z2-7]{55}$/.test(s);
+/** Shape and checksum (CRC16-XModem over the decoded key), so a corrupted address is never shown to payers. */
+export function isPiAddress(s: string): boolean {
+  if (!/^G[A-Z2-7]{55}$/.test(s)) return false;
+  const bytes: number[] = [];
+  let buffer = 0, bits = 0;
+  for (const c of s) {
+    buffer = ((buffer << 5) | "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c)) & 0xfff;
+    bits += 5;
+    if (bits >= 8) bytes.push((buffer >> (bits -= 8)) & 0xff);
+  }
+  let crc = 0;
+  for (const byte of bytes.slice(0, 33)) {
+    crc ^= byte << 8;
+    for (let i = 0; i < 8; i++) crc = (crc & 0x8000 ? (crc << 1) ^ 0x1021 : crc << 1) & 0xffff;
+  }
+  return bytes[33] === (crc & 0xff) && bytes[34] === crc >> 8;
+}
 
 /** The oldest transfer that satisfies the expectation exactly and has not been counted already. */
 export function findTransfer(

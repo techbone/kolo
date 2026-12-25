@@ -8,8 +8,8 @@ Kolo is a savings circle (ajo / esusu / susu / chama / paluwagan / hụi / arisa
 
 **What's different.** Kolo removes the two ways a circle traditionally fails:
 
-1. **The collector disappears with the pot.** In Kolo no person holds the money. Every contribution and every payout is a Pi transaction with a public on-chain hash.
-2. **A member collects early, then stops paying.** Every Kolo member is a KYC-verified Pi user: one human, one account. Each member carries a **reliability record** across all their circles, and the payout order uses it, so a stranger has to earn an early slot.
+1. **The collector disappears with the pot.** In Kolo no person holds the money. Members pay each other wallet to wallet, and every payment is a Pi transaction with a public hash.
+2. **A member collects early, then stops paying.** On Mainnet a Pi wallet requires KYC, which makes throwaway accounts hard (Pi sign-in does not itself report KYC status, so Kolo does not claim it). Each member carries a **reliability record** across all their circles, and the payout order uses it, so a stranger has to earn an early slot.
 
 **Why now / why Pi:**
 - No savings-circle app exists on Pi. We found zero GitHub repos, and the closest product, ThriftHub, runs on naira and Paystack.
@@ -32,124 +32,80 @@ Each flow is listed with the Pi rail behind it. Everything runs on real Testnet 
 
 | Flow | Pi capability | Exact call |
 |---|---|---|
-| Sign in | Pi Authentication | Client: `Pi.authenticate(['username','payments','wallet_address'], onIncompletePaymentFound)`. Server verifies: `GET https://api.minepi.com/v2/me` with `Authorization: Bearer <accessToken>` |
-| Contribute to a round | U2A payment | Client: `Pi.createPayment({amount, memo, metadata})`. Server: `POST /v2/payments/{id}/approve`, then `POST /v2/payments/{id}/complete {txid}` with `Authorization: Key <API key>` |
-| Verify a contribution | Platform API + chain | `GET /v2/payments/{id}`: `status.transaction_verified`, `transaction.txid`. Linked to Pi Block Explorer |
-| Recover a stuck payment | SDK callback | `onIncompletePaymentFound(payment)`. Server completes it if it has a txid, otherwise cancels it |
-| Pay the round's recipient | A2U payment | `POST /v2/payments` (`{payment:{amount,memo,metadata,uid}}`), sign and submit a Stellar-format tx from the app wallet to the Pi Horizon server, then `POST /v2/payments/{id}/complete` |
+| Sign in | Pi Authentication | `Pi.authenticate(['username','wallet_address'])`, verified by `GET /v2/me` |
+| Pay a member | Pi Wallet | A wallet-to-wallet transfer on the Pi blockchain |
+| Verify a payment | Pi blockchain | `GET api.mainnet.minepi.com/accounts/{payer}/payments` |
+| SDK payment check | Pi Payments (Testnet) | `/check`: `Pi.createPayment` → `/approve` → `/complete` |
 | Invite members | Native share | `Pi.openShareDialog(title, message)` with the PiNet invite URL |
 | Rich invite links | PiNet | `<sub>.pinet.com` subdomain with OG metadata |
 | Listing | Developer Portal | Domain validation key at `/validation-key.txt`, privacy policy, Mainnet listing |
 
-## 4. The payout question (biggest risk)
+## 4. How money moves (decided 2026-12-25)
 
-The Pi SDK docs say **A2U is Testnet-only**. Other sources say "selected Mainnet apps", and one developer reports that a Mainnet app wallet is granted after the Testnet app makes A2U payouts to 5 unique wallets. **Pi Next only accepts Mainnet apps.** So the payout design is layered:
+**Members pay each other directly. Kolo never holds Pi.** The round's payers send Pi from their own wallet to the recipient's wallet, and Kolo confirms each transfer on the public Pi blockchain.
 
-| Mode | How a payout happens | Custody | When we use it |
-|---|---|---|---|
-| **A. Escrow (default)** | Contributions are U2A into the Kolo app wallet. When a round is fully funded, a single A2U payout goes to that round's recipient. | Kolo's app wallet holds a round's pot only until it's funded, then it's paid out immediately. Every move is on-chain. | Testnet now. Mainnet once A2U is enabled for our app. |
-| **B. Direct (fallback)** | Each member pays the round recipient's wallet directly. Kolo verifies the transfer on Pi Horizon (from, to, amount, memo). | None: Kolo never touches funds. | Mainnet if A2U is not granted in time. |
-| **C. Contract (stretch)** | A Soroban escrow contract per circle (Pi Protocol 23). | The contract. | Only if third-party contract deploys on Mainnet are confirmed and time allows. |
+Why not route payments through Kolo's wallet, as first planned? [Pi's Launch docs](https://developers.minepi.com/docs/build-first-app/Launch) put two approvals in the way on Mainnet:
 
-**M1 spike:** find out in the Developer Portal whether our Mainnet app wallet can make A2U payouts, and what unlocks it. Record the answer in `docs/build-log.md` and lock the mode.
+- **Receiving** (U2A) needs an Incoming Multisig Wallet approved by the Pi Core Team. "The review process can take time."
+- **Paying out** (A2U) needs a separate Outgoing Wallet application, and is "currently available only for testnet apps and selected mainnet apps".
+
+Direct pay needs neither. It also makes the thesis literally true: with an app wallet, Kolo itself would have been the collector.
+
+| | Direct pay |
+|---|---|
+| Match rule | Same sender, same recipient, native Pi, exact amount, successful, after the round opened, not already counted |
+| Cost | The payer leaves Kolo, pays in Pi Wallet, and comes back to check |
+| What Kolo can't do | Force a payment, refund one, or stop someone who has collected from leaving. The payment record is the deterrent |
+| Known limit | Pi's `/me` docs don't list the wallet address, so it comes from the SDK in the browser. It is checksum-checked, unique per account, and locked while a circle is running |
+
+**Later:** if Pi approves the wallets, one-tap payment through the SDK can be added. `/check` already exercises that path on Testnet.
 
 ## 5. System overview
 
 ```mermaid
 flowchart LR
-  subgraph PiBrowser[Pi Browser / Sandbox]
-    UI[Kolo web app<br/>Next.js client]
-    SDK[pi-sdk.js]
+  subgraph PB[Pi Browser]
+    UI[Kolo]
+    W[Pi Wallet]
   end
-  subgraph Vercel
-    RH[Route handlers<br/>/api/*]
-    SSR[Server components]
-    LIB[lib/pi: platform client<br/>lib/ledger: round state machine]
-  end
-  DB[(Turso / libSQL<br/>Drizzle ORM)]
-  PiAPI[Pi Platform API<br/>api.minepi.com]
-  Horizon[Pi Horizon<br/>Testnet / Mainnet]
-  Wallet[Kolo app wallet]
-
-  UI --> SDK
-  SDK -- auth + payment dialogs --> PiAPI
-  UI --> RH
-  RH --> LIB
-  SSR --> LIB
-  LIB --> DB
-  LIB -- approve / complete / A2U --> PiAPI
-  LIB -- submit payout tx --> Horizon
-  Wallet -. signs payouts .-> LIB
+  API[Route handlers on Vercel]
+  DB[(Turso / libSQL)]
+  Pi[Pi Platform API]
+  Chain[Public Pi blockchain<br/>Horizon API]
+  UI -- sign in --> API
+  API -- verify token: GET /v2/me --> Pi
+  W -- member pays member --> Chain
+  UI -- I've paid, check now --> API
+  API -- read the payer's transfers --> Chain
+  API --> DB
 ```
 
 ## 6. Components
 
-- **Web app** (`src/app`): Next.js 16 App Router with Cache Components on. Pages that read the session render behind `<Suspense>`. The Pi SDK is loaded with `next/script`.
-- **Pi client** (`src/lib/pi/`):
-  - `client.ts` (browser): typed wrapper around `window.Pi` covering init, authenticate, createPayment and share.
-  - `platform.ts` (server): `fetch` wrapper for `api.minepi.com`.
-  - `a2u.ts` (server, M3): A2U creation, signing and submission.
-- **Auth** (`src/lib/auth/`): Pi access token → `/v2/me` → upsert user → iron-session cookie. **Never trust a uid sent from the client.**
-- **Ledger** (`src/lib/ledger/`): pure functions for amounts (integer micro-units), rotation schedule, round state machine and reliability scoring. Unit-tested with no I/O.
-- **DB** (`src/db/`): Drizzle schema on libSQL. Local file in dev, Turso in production.
+- `src/lib/ledger/`: pure rules for amounts, schedule, turn order and payment records.
+- `src/lib/pi/chain.ts`: reads and matches transfers on the public blockchain.
+- `src/lib/pi/platform.ts`, `client.ts`: Pi Platform API and browser SDK.
+- `src/lib/circles/service.ts`: create, join, start, verify, view.
+- `src/components/`: session, home, new circle, circle screen.
 
 ## 7. Data model
 
-Amounts are stored as integers in **micro-Pi** (1 Pi = 10,000,000 units, Stellar's 7 decimal places). Floats are never used for money.
+Amounts are integers in micro-Pi (1 Pi = 10,000,000). See `src/db/schema.ts`.
 
-```
-users        id, pi_uid (unique), username, wallet_address?, created_at
-circles      id, name, invite_code (unique), creator_id → users,
-             amount_units, cadence (daily|weekly|monthly), size,
-             status (forming|active|completed|cancelled), payout_mode (escrow|direct),
-             starts_at, network (testnet|mainnet), created_at
-memberships  id, circle_id, user_id, slot (payout position, 1..size),
-             status (active|late|defaulted|left), joined_at
-rounds       id, circle_id, number, recipient_membership_id, due_at,
-             status (open|funded|paying|paid|overdue), payout_payment_id?
-payments     id = Pi payment identifier, kind (contribution|payout|test),
-             direction (u2a|a2u), user_id, circle_id?, round_id?, amount_units,
-             status (created|approved|completed|cancelled|failed), txid?,
-             raw_json, created_at, updated_at
-```
+- `users`: Pi uid, username, wallet address (unique)
+- `circles`: name, invite code, organiser, amount, cadence, size, status, network, start time
+- `memberships`: circle, user, slot (turn to collect)
+- `contributions`: one row per **verified** transfer, with a unique blockchain operation id
+- `payments`: Pi SDK payments, used only by `/check`
 
-Reliability is **derived, not stored**: on-time contributions, late ones, defaults and completed circles, computed from `payments` and `rounds`.
+Rounds, due dates and payment records are derived, never stored, so they can't drift from the facts.
 
-## 8. Key flows
+## 8. Key rules
 
-### 8.1 Contribute (the flow the demo hinges on)
-
-```mermaid
-sequenceDiagram
-  participant M as Member (Pi Browser)
-  participant K as Kolo server
-  participant P as Pi Platform API
-  participant C as Pi chain
-  M->>K: POST /api/rounds/:id/contribute (intent)
-  K-->>M: amount, memo, metadata{roundId, membershipId}
-  M->>P: Pi.createPayment(...)
-  P-->>M: onReadyForServerApproval(paymentId)
-  M->>K: POST /api/payments/approve {paymentId}
-  K->>P: GET /v2/payments/:id (check amount/metadata/user match intent)
-  K->>P: POST /v2/payments/:id/approve
-  M->>C: user signs in Pi Wallet
-  P-->>M: onReadyForServerCompletion(paymentId, txid)
-  M->>K: POST /api/payments/complete {paymentId, txid}
-  K->>P: POST /v2/payments/:id/complete {txid}
-  K->>P: GET /v2/payments/:id → transaction_verified
-  K->>K: mark contribution; if round fully funded → status funded
-  K-->>M: steps: approved → signed → verified (txid)
-```
-
-The UI shows named steps (**Approve → Sign → Confirm → Verified**), never a single spinner, and says "done" only after `transaction_verified` comes back from Pi.
-
-### 8.2 Payout (escrow mode)
-
-`funded`, then `paying`, then `paid`. The guard is a conditional update, `UPDATE rounds SET status='paying' WHERE id=? AND status='funded'`, so a round can never be paid twice. Pi allows one open A2U payment at a time, so payouts are serialized. A reconcile step resumes any round left in `paying`.
-
-### 8.3 Join and payout order
-
-The invite link leads to the circle preview. You sign in, then join. Slots are assigned by the creator's chosen rule: **reliability order** (default), creator-set order, or random draw. Members with no Kolo history can't take the first ⌈size/3⌉ slots.
+- **Turn order:** fewest missed payments, then fewest late, then most on time. On a tie the organiser collects last, then earliest to join goes first.
+- **Joining:** capacity is checked inside the insert, so two people can't take the last place.
+- **Starting:** a conditional update, so a double tap starts once.
+- **Checking a payment:** unique indexes on the blockchain operation and on circle + round + payer.
 
 ## 9. Stack and why
 
@@ -159,7 +115,6 @@ The invite link leads to the circle preview. You sign in, then join. Slots are a
 | Tailwind v4 | Comes with the scaffold; design tokens live in `globals.css` |
 | Drizzle + libSQL (Turso) | Zero-setup local SQLite file, free hosted tier, typed schema |
 | iron-session | Encrypted cookie session; the Next 16 docs use it for Cache Components |
-| `@stellar/stellar-sdk` (M3) | Pi's chain is Stellar-derived; A2U requires signing a tx from the app wallet |
 | Vitest | Fast unit tests for the ledger logic |
 
 ## 10. Out of scope
@@ -168,17 +123,16 @@ The invite link leads to the circle preview. You sign in, then join. Slots are a
 - Interest, lending, credit scores sold to third parties.
 - In-app chat (WhatsApp exists; we share invite links into it).
 - Any login other than Pi.
-- Smart-contract escrow, unless the M1 spike makes it the only Mainnet path.
+- Smart-contract escrow: Pi's own subscription contract is still Testnet-only.
 
-## 11. Milestones
+## 11. Milestones (replanned 2026-12-25)
 
-Deadline: **2027-01-05 23:59 PT**. We target submission on **Jan 3** to leave buffer.
+Deadline: **2027-01-05 23:59 PT = 2027-01-06 08:59 Lagos**. Target: submit by **Jan 4**.
 
-| # | Dates | Ships | Done when |
-|---|---|---|---|
-| **M1** | Nov 25–29 | Pi sign-in, server-verified session, 0.01 Pi test contribution on Testnet with txid shown, deployed on Vercel. Mainnet payout spike answered. | A real Testnet payment shows **Verified** with a block-explorer link on the live URL. |
-| **M2** | Nov 30–Dec 6 | Circles: create, invite (share dialog), join, slots, round schedule, per-round U2A contributions, ledger with txids, incomplete-payment recovery. | 3 Testnet accounts complete round 1 contributions. |
-| **M3** | Dec 7–11 | Payouts: A2U on Testnet (or direct mode), round state machine, reconcile, headless `pnpm e2e` for payouts. | A round pays out automatically; e2e output saved in `docs/evidence/`. |
-| **M4** | Dec 12–16 | Trust layer (reliability record, slot rules, late/default states, profiles). Mainnet app: domain validation, PiNet, privacy policy, listing **submitted**. | Kolo is live on Mainnet. |
-| **M5** | Dec 17–31 | Real users: seed circles in the Pi communities in Nigeria and the Philippines, fix friction, track retention (contributions on time, week-2 return). | Retention numbers in the README. |
-| **M6** | Jan 1–3 | Demo video, judge-ready README, `docs/submission.md`, submission in the Developer Console. | Submitted. |
+| Dates | Ships | Needs |
+|---|---|---|
+| Done | Sign-in, circles, direct pay, blockchain checks, payment records, privacy page | |
+| Dec 25–27 | Repo pushed, deployed, real sign-in and a real circle on Testnet | GitHub repo, Vercel, Turso, Pi app |
+| Dec 28–30 | Mainnet app, domain validation, PiNet, logo, listing submitted, first real circles (daily, small) | KYC, 3 to 5 real people |
+| Dec 31–Jan 3 | Fixes from real use, reminders if time allows, demo video, README | Circle members |
+| Jan 4 | Submit | |

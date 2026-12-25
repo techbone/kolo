@@ -2,8 +2,9 @@
 
 import { Check, CircleAlert, ExternalLink, LoaderCircle } from "lucide-react";
 import { useState } from "react";
+import { useSession } from "@/components/session";
 import { unitsToPi } from "@/lib/ledger/amount";
-import { authenticate, NotInPiBrowser, pay, type PayStep } from "@/lib/pi/client";
+import { pay, type PayStep } from "@/lib/pi/client";
 import { explorerTxUrl, shortHash } from "@/lib/pi/explorer";
 import type { AppNetwork } from "@/lib/pi/types";
 
@@ -14,12 +15,6 @@ type PaymentView = {
   txid: string | null;
   network: AppNetwork;
 };
-
-type Auth =
-  | { state: "idle" }
-  | { state: "connecting" }
-  | { state: "ready"; token: string; username: string }
-  | { state: "error"; message: string };
 
 type Payment =
   | { state: "idle" }
@@ -34,43 +29,14 @@ const STEPS: { key: PayStep; label: string; hint: string }[] = [
   { key: "verified", label: "Verified", hint: "Pi confirms it on the blockchain" },
 ];
 
-async function post<T>(path: string, body: unknown, token?: string): Promise<T> {
-  const res = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.problems?.join("; ") || data.error || `Request failed (${res.status})`);
-  return data as T;
-}
-
 const message = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
 
 export function RailsCheck({ network, sandbox }: { network: AppNetwork; sandbox: boolean }) {
-  const [auth, setAuth] = useState<Auth>({ state: "idle" });
+  const { session, state, error, signIn, api } = useSession();
   const [payment, setPayment] = useState<Payment>({ state: "idle" });
 
-  async function signIn() {
-    setAuth({ state: "connecting" });
-    try {
-      const { accessToken, incomplete } = await authenticate(sandbox);
-      const session = await post<{ token: string; user: { username: string } }>("/api/auth/pi", { accessToken });
-      // Pi refuses new payments while one is incomplete, so clear those first.
-      for (const p of incomplete) {
-        await post("/api/payments/incomplete", { paymentId: p.identifier }, session.token).catch(() => undefined);
-      }
-      setAuth({ state: "ready", token: session.token, username: session.user.username });
-    } catch (e) {
-      setAuth({
-        state: "error",
-        message: e instanceof NotInPiBrowser ? "Open Kolo in Pi Browser (or the Pi sandbox) to sign in." : message(e),
-      });
-    }
-  }
-
   async function payTest() {
-    if (auth.state !== "ready") return;
+    if (!session) return;
     let current: PayStep = "approve";
     const onStep = (step: PayStep) => {
       current = step;
@@ -82,10 +48,10 @@ export function RailsCheck({ network, sandbox }: { network: AppNetwork; sandbox:
         { amount: 0.01, memo: "Kolo rails check", metadata: { kind: "test" } },
         {
           approve: async (paymentId) => {
-            await post("/api/payments/approve", { paymentId }, auth.token);
+            await api("/api/payments/approve", { paymentId });
           },
           complete: async (paymentId, txid) =>
-            (await post<{ payment: PaymentView }>("/api/payments/complete", { paymentId, txid }, auth.token)).payment,
+            (await api<{ payment: PaymentView }>("/api/payments/complete", { paymentId, txid })).payment,
         },
         onStep,
       );
@@ -104,30 +70,30 @@ export function RailsCheck({ network, sandbox }: { network: AppNetwork; sandbox:
 
       <ol className="divide-y divide-line">
         <li className="px-5 py-5">
-          <StepHeading index={1} done={auth.state === "ready"} title="Sign in with Pi" />
+          <StepHeading index={1} done={session !== null} title="Sign in with Pi" />
           <div className="mt-3 pl-9">
-            {auth.state === "ready" ? (
+            {session ? (
               <p className="text-sm text-ink-2">
-                Signed in as <span className="font-mono text-ink">@{auth.username}</span>
+                Signed in as <span className="font-mono text-ink">@{session.username}</span>
               </p>
             ) : (
               <>
-                <p className="text-sm text-ink-2">Kolo only sees your Pi username. No email, no phone number.</p>
+                <p className="text-sm text-ink-2">Kolo sees your Pi username and wallet address. No email, no phone number.</p>
                 <button
-                  onClick={signIn}
-                  disabled={auth.state === "connecting"}
+                  onClick={() => signIn(true)}
+                  disabled={state === "connecting"}
                   className="mt-4 inline-flex h-11 items-center gap-2 rounded-[var(--radius-control)] bg-ink px-4 text-sm font-medium text-bg transition-opacity disabled:opacity-60"
                 >
-                  {auth.state === "connecting" && <LoaderCircle className="size-4 animate-spin" strokeWidth={1.75} />}
-                  {auth.state === "connecting" ? "Waiting for Pi…" : "Continue with Pi"}
+                  {state === "connecting" && <LoaderCircle className="size-4 animate-spin" strokeWidth={1.75} />}
+                  {state === "connecting" ? "Waiting for Pi…" : "Continue with Pi"}
                 </button>
-                {auth.state === "error" && <ErrorLine text={auth.message} />}
+                {error && <ErrorLine text={error} />}
               </>
             )}
           </div>
         </li>
 
-        <li className={`px-5 py-5 ${auth.state === "ready" ? "" : "opacity-50"}`}>
+        <li className={`px-5 py-5 ${session !== null ? "" : "opacity-50"}`}>
           <StepHeading index={2} done={payment.state === "done" && payment.result.status === "completed"} title="Send a 0.01 Pi test payment" />
           <div className="mt-3 pl-9">
             <p className="text-sm text-ink-2">
@@ -143,7 +109,7 @@ export function RailsCheck({ network, sandbox }: { network: AppNetwork; sandbox:
             {(payment.state === "idle" || payment.state === "error") && (
               <button
                 onClick={payTest}
-                disabled={auth.state !== "ready"}
+                disabled={!session}
                 className="mt-4 inline-flex h-11 items-center gap-2 rounded-[var(--radius-control)] bg-accent px-4 text-sm font-medium text-accent-ink disabled:cursor-not-allowed"
               >
                 {payment.state === "error" ? "Try again" : "Pay"}{" "}

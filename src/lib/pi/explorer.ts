@@ -1,6 +1,6 @@
 import type { AppNetwork } from "./types";
 
-/** Public Pi Block Explorer link for a transaction. (URL shape to confirm on first real tx — see build log.) */
+/** Public Pi Block Explorer link for a transaction. */
 export function explorerTxUrl(network: AppNetwork, txid: string): string {
   return `https://blockexplorer.minepi.com/${network}/transactions/${txid}`;
 }

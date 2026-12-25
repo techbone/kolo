@@ -7,7 +7,7 @@
 
 ### Ajo where nobody can run away with the money.
 
-Kolo is a savings circle (ajo, esusu, susu, paluwagan, chama) on Pi. Members sign in with Pi and pay each round with Pi payments, and the pot goes to the next member in line. Every contribution and payout is a real Pi transaction with a public hash. No collector holds the money, and every member is a KYC-verified human with a reliability record.
+Kolo is a savings circle (ajo, esusu, susu, paluwagan, chama) on Pi. Each round, members pay the person collecting directly, Pi wallet to Pi wallet. Kolo sets the turns, checks every payment on the public Pi blockchain, and keeps a record of who pays on time. It never holds anyone's Pi.
 
 **Watch the demo** (soon) · **Live app** (soon) · [Verify it yourself](#verify-it-yourself-in-60-seconds) · [Architecture](ARCHITECTURE.md) · [Run it locally](#run-it-locally)
 
@@ -17,7 +17,12 @@ _Video (≤ 3:00) is added at M6._
 
 ## Verify it yourself in 60 seconds
 
-_Filled in from M1: `pnpm test`, `pnpm e2e`, and block-explorer links for real transactions._
+```bash
+pnpm install && pnpm test          # 35 tests
+pnpm build && pnpm e2e             # 17 checks against the live Pi Testnet blockchain
+```
+
+Latest output: [docs/evidence/e2e-testnet.txt](docs/evidence/e2e-testnet.txt). It inserts test users directly and verifies a public transfer between strangers; it is not evidence of Kolo users.
 
 ## Contents
 
@@ -36,11 +41,11 @@ _A specific saver, their alajo, and what it costs them. See ARCHITECTURE.md §2.
 
 ## What it does
 
-| Capability | What the user does | Pi calls behind it |
+| Capability | What the user does | Pi behind it |
 |---|---|---|
 | Sign in | Taps "Continue with Pi" | `Pi.authenticate` → `GET /v2/me` |
-| Contribute | Pays a round | `Pi.createPayment` → `/approve` → `/complete` |
-| Payout | Receives the pot on their turn | A2U `POST /v2/payments` → signed tx → `/complete` |
+| Pay a round | Sends Pi to the member collecting | Pi Wallet transfer |
+| Prove it | Taps "I've paid, check now" | Public Pi blockchain (Horizon) |
 
 ## Architecture
 
@@ -54,7 +59,11 @@ _Written from `docs/build-log.md` once we've hit it._
 
 | Capability | Backed by | Status |
 |---|---|---|
-| Pi sign-in | Pi Platform API | In progress (M1) |
+| Payment checks | Live Pi blockchain | Real, tested on Testnet |
+| Turns, records, invites | Kolo's database | Real |
+| Pi sign-in | Pi Platform API | Built, not yet run with a real Pi account |
+| Wallet address | Pi SDK in the browser | Simplified: Pi's `/me` docs don't list it, so the server can't confirm it |
+| Making someone pay | Nothing | Not built: the payment record is the deterrent |
 
 ## Engineering decisions
 
@@ -64,7 +73,7 @@ _From the build log._
 
 ```bash
 pnpm install
-cp .env.example .env.local   # fill in PI_API_KEY and SESSION_PASSWORD
+cp .env.example .env.local   # fill in SESSION_PASSWORD
 pnpm db:push
 pnpm dev
 ```

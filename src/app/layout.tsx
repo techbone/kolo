@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter, Schibsted_Grotesk } from "next/font/google";
+import Link from "next/link";
 import Script from "next/script";
+import { SessionProvider } from "@/components/session";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -28,7 +30,23 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         {/* Pi SDK must be present on every page; Pi Browser does not inject it. */}
         <Script src="https://sdk.minepi.com/pi-sdk.js" strategy="afterInteractive" />
-        {children}
+        <SessionProvider sandbox={process.env.NEXT_PUBLIC_PI_SANDBOX === "true"}>
+          <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-4">
+            <header className="flex h-16 items-center justify-between">
+              <Link href="/" className="flex h-11 items-center font-display text-xl font-bold tracking-[-0.03em]">
+                kolo
+              </Link>
+              {process.env.PI_NETWORK !== "mainnet" && (
+                <span className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-2">Testnet, no real Pi</span>
+              )}
+            </header>
+            <main className="flex-1 pb-12">{children}</main>
+            <footer className="flex items-center justify-between border-t border-line text-xs text-ink-3">
+              <span>All amounts in Pi</span>
+              <Link href="/privacy" className="flex h-11 items-center">Privacy</Link>
+            </footer>
+          </div>
+        </SessionProvider>
       </body>
     </html>
   );

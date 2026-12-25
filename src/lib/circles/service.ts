@@ -106,14 +106,15 @@ export async function verifyContribution(user: User, code: string, round: number
     { from: me.wallet, to: recipient.wallet, amountUnits: circle.amountUnits, notBefore: opensAt },
     new Set(counted.map((c) => c.op)),
   );
-  if (!transfer) return false;
-
-  // Unique indexes make a concurrent duplicate a no-op; the re-read decides.
-  await db().insert(contributions).values({
-    id: randomUUID(), circleId: circle.id, round, payerId: user.id, recipientId: recipient.userId,
-    amountUnits: circle.amountUnits, chainOpId: transfer.id, txid: transfer.transaction_hash,
-    paidAt: new Date(transfer.created_at).toISOString(),
-  }).onConflictDoNothing();
+  if (transfer) {
+    await db().insert(contributions).values({
+      id: randomUUID(), circleId: circle.id, round, payerId: user.id, recipientId: recipient.userId,
+      amountUnits: circle.amountUnits, chainOpId: transfer.id, txid: transfer.transaction_hash,
+      paidAt: new Date(transfer.created_at).toISOString(),
+    }).onConflictDoNothing();
+  }
+  // Always re-read: a simultaneous check may have recorded this transfer first, and
+  // telling the payer "not found" then could make them pay twice.
   return Boolean(await db().query.contributions.findFirst({ where: mine }));
 }
 

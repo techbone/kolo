@@ -19,3 +19,20 @@ Each time the Pi rails or our own code surprise us, log it here: the dead end, t
 - The client builds the `createPayment` call, so it controls the amount and metadata. Before approving, the server re-fetches `GET /v2/payments/:id` and checks the user, network, amount (in integer units) and metadata against the server-side intent.
 - We count a payment as done only when `developer_completed && transaction_verified && transaction != null`.
 - **Guard:** `src/lib/pi/verify.test.ts`, 9 cases, including a tampered amount, someone else's payment, and a Mainnet payment hitting a Testnet app.
+
+## 2026-12-25: Pi gates both directions of app payments on Mainnet
+
+- **Dead end:** taking contributions into a Kolo wallet and paying the pot out. Pi's Launch docs require Core Team approval for an app to receive Pi on Mainnet, and a separate application to pay out ("selected mainnet apps"). Twelve days before the deadline, that's a bet on two reviews.
+- **It was also the wrong design:** an app wallet would have made Kolo the collector it claims to remove.
+- **Path chosen:** members pay each other directly, and Kolo verifies on the public blockchain. No key, no approval, no custody.
+- **Guard:** `src/lib/pi/chain.test.ts` and `pnpm e2e`, which finds a real transfer on live Testnet.
+
+## 2026-12-25: The check that could have made someone pay twice
+
+- Two simultaneous "I've paid" checks recorded the transfer once, but the slower one saw it as already counted and answered "no matching payment". A member could reasonably have paid again.
+- **Fix:** after any attempt, re-read the contribution and answer from that.
+- **Guard:** `pnpm e2e` sends both checks at once and requires both to say verified.
+
+## 2026-12-25: Addresses carry a checksum
+
+- Horizon returned 400 for a made-up address. People send money to the address Kolo shows, so it now validates the checksum before saving one.

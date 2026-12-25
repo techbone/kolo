@@ -8,9 +8,10 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "db:push": "drizzle-kit push",
-    "check:pi": "tsx scripts/check-pi.ts"
+    "check:pi": "tsx scripts/check-pi.ts",
+    "e2e": "tsx scripts/e2e.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

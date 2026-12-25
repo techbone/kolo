@@ -22,6 +22,7 @@ Kolo is a savings circle (ajo/esusu) on Pi Network, built for the Pi Next hackat
 
 ## Pi integration gotchas
 
+- **Kolo never holds Pi.** Circle payments go wallet to wallet and are verified on the public blockchain (`src/lib/pi/chain.ts`). Receiving or paying out through an app wallet on Mainnet needs Pi Core Team approval. See ARCHITECTURE.md §4. The SDK payment notes below apply to `/check` only.
 - The SDK lives at `https://sdk.minepi.com/pi-sdk.js` and must be loaded on every page. Call `Pi.init({ version: "2.0", sandbox })`. `sandbox` comes from `NEXT_PUBLIC_PI_SANDBOX`; it must be `false` in production.
 - **Never trust user identity from the client.** Verify the access token with `GET https://api.minepi.com/v2/me` (`Authorization: Bearer <token>`).
 - Server calls use `Authorization: Key ${PI_API_KEY}`. Only the server talks to `/v2/payments/*`.
@@ -73,4 +74,4 @@ Reference feel: Linear, Stripe, Phantom. Restrained, confident, dense where it h
 - Commits are short, lowercase conventional commits (`feat: add circle invite`), with no body and **no Co-Authored-By or "Generated with" lines**.
 - Git identity is personal and set locally, never globally (`musaawwaletudaye@gmail.com`). Remote: `git@github-personal:techbone/kolo.git`.
 - Log every surprise from the Pi rails in `docs/build-log.md`: the dead end, the path chosen, and the test that guards it.
-- Run `pnpm test` and `pnpm lint` before committing.
+- Run `pnpm test`, `pnpm lint` and `pnpm typecheck` before committing. Run `pnpm build && pnpm e2e` after touching circles or payments.
