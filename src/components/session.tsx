@@ -3,14 +3,15 @@
 import { createContext, use, useCallback, useMemo, useState, type ReactNode } from "react";
 import { authenticate, NotInPiBrowser } from "@/lib/pi/client";
 
-type Session = { token: string; username: string; hasWallet: boolean };
+type Session = { token: string; username: string; wallet: string | null };
 type SessionContext = {
   session: Session | null;
   state: "idle" | "connecting";
   error: string | null;
   sandbox: boolean;
-  /** Payment permission is only requested where the Pi SDK payment flow is used. */
-  signIn: (withPayments?: boolean) => Promise<void>;
+  /** Extra Pi permissions are only requested by the feature that needs them. */
+  signIn: (extraScopes?: string[]) => Promise<void>;
+  saveWallet: (address: string) => Promise<void>;
   /** GET when body is omitted, POST otherwise. Throws an Error whose message can be shown. */
   api: <T>(path: string, body?: unknown) => Promise<T>;
 };
@@ -36,13 +37,13 @@ export function SessionProvider({ sandbox, children }: { sandbox: boolean; child
   const [error, setError] = useState<string | null>(null);
   const token = session?.token ?? null;
 
-  const signIn = useCallback(async (withPayments = false) => {
+  const signIn = useCallback(async (extraScopes: string[] = []) => {
     setState("connecting");
     setError(null);
     try {
       const { accessToken, user, incomplete } = await authenticate(
         sandbox,
-        ["username", "wallet_address", ...(withPayments ? ["payments"] : [])],
+        ["username", "wallet_address", ...extraScopes],
       );
       const result = await request<{ token: string; user: Omit<Session, "token"> }>("/api/auth/pi", null, {
         accessToken,
@@ -76,7 +77,18 @@ export function SessionProvider({ sandbox, children }: { sandbox: boolean; child
     [token],
   );
 
-  const value = useMemo(() => ({ session, state, error, sandbox, signIn, api }), [session, state, error, sandbox, signIn, api]);
+  const saveWallet = useCallback(
+    async (walletAddress: string) => {
+      const { wallet } = await api<{ wallet: string }>("/api/me", { walletAddress });
+      setSession((s) => s && { ...s, wallet });
+    },
+    [api],
+  );
+
+  const value = useMemo(
+    () => ({ session, state, error, sandbox, signIn, saveWallet, api }),
+    [session, state, error, sandbox, signIn, saveWallet, api],
+  );
   return <Context value={value}>{children}</Context>;
 }
 

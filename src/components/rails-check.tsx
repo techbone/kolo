@@ -80,7 +80,7 @@ export function RailsCheck({ network, sandbox }: { network: AppNetwork; sandbox:
               <>
                 <p className="text-sm text-ink-2">Kolo sees your Pi username and wallet address. No email, no phone number.</p>
                 <button
-                  onClick={() => signIn(true)}
+                  onClick={() => signIn(["payments"])}
                   disabled={state === "connecting"}
                   className="mt-4 inline-flex h-11 items-center gap-2 rounded-[var(--radius-control)] bg-ink px-4 text-sm font-medium text-bg transition-opacity disabled:opacity-60"
                 >
