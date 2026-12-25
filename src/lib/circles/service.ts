@@ -10,6 +10,7 @@ import {
   type Cadence, type PaymentStatus, type Reliability,
 } from "@/lib/ledger/circle";
 import { fetchPayments, findTransfer } from "@/lib/pi/chain";
+import { buildCircleView } from "./view";
 
 const { circles, contributions, memberships, users } = schema;
 
@@ -193,61 +194,10 @@ export async function recordsFor(userIds: string[], now: Date): Promise<Map<stri
 export async function getCircle(user: User, code: string, now = new Date()) {
   const circle = await findCircle(code);
   const members = await loadMembers(circle.id);
-  const isMember = members.some((m) => m.userId === user.id);
   const records = await recordsFor(members.map((m) => m.userId), now);
   const paid = await db().select().from(contributions).where(eq(contributions.circleId, circle.id));
-  const startsAt = circle.startsAt ? new Date(circle.startsAt) : null;
-
-  const rounds = startsAt
-    ? Array.from({ length: circle.size }, (_, i) => {
-        const number = i + 1;
-        const window = roundWindow(startsAt, circle.cadence, number);
-        const recipient = members.find((m) => m.slot === number)!;
-        return {
-          number,
-          opensAt: window.opensAt.toISOString(),
-          dueAt: window.dueAt.toISOString(),
-          recipient: recipient.username,
-          mine: recipient.userId === user.id,
-          // Wallet addresses are only ever shown to members of the same circle.
-          recipientWallet: isMember ? recipient.wallet : null,
-          payments: members
-            .filter((m) => m.slot !== number)
-            .sort((a, b) => a.slot! - b.slot!)
-            .map((m) => {
-              const c = paid.find((p) => p.round === number && p.payerId === m.userId);
-              return {
-                username: m.username,
-                me: m.userId === user.id,
-                status: paymentStatus(window, c ? new Date(c.paidAt) : null, now),
-                txid: isMember ? (c?.txid ?? null) : null,
-              };
-            }),
-        };
-      })
-    : [];
-
-  return {
-    code: circle.inviteCode,
-    name: circle.name,
-    amountUnits: circle.amountUnits,
-    cadence: circle.cadence,
-    size: circle.size,
-    network: circle.network,
-    status: circle.status === "active" && paid.length === circle.size * (circle.size - 1) ? ("completed" as const) : circle.status,
-    currentRound: startsAt ? currentRound(startsAt, circle.cadence, circle.size, now) : null,
-    isMember,
-    isOrganiser: circle.organiserId === user.id,
-    members: members
-      .sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0) || a.joinedAt.localeCompare(b.joinedAt))
-      .map((m) => ({
-        username: m.username, slot: m.slot, me: m.userId === user.id,
-        organiser: m.userId === circle.organiserId, record: records.get(m.userId)!,
-      })),
-    rounds,
-  };
+  return buildCircleView({ circle, members, paid, records, viewerId: user.id, now });
 }
-export type CircleView = Awaited<ReturnType<typeof getCircle>>;
 
 export async function listCircles(user: User) {
   const codes = await db()
