@@ -1,7 +1,8 @@
 import { config } from "dotenv";
 import { defineConfig } from "drizzle-kit";
 
-config({ path: ".env.local" });
+// ENV_FILE=.env.testnet pnpm db:push sets up a hosted database without touching local.db.
+config({ path: process.env.ENV_FILE ?? ".env.local" });
 
 const url = process.env.DATABASE_URL ?? "file:local.db";
 
